@@ -2,7 +2,7 @@
 
 from datetime import datetime
 import logging
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -16,6 +16,8 @@ from .models import Reading, VehicleState
 LOGGER = logging.getLogger(__name__)
 SESSION_EVENT = DOMAIN + "_charging_session_completed"
 CHARGE_NAMES = {
+    "estimated_battery_charging_power": "Estimated battery charging power",
+    "estimated_charger_input_power": "Estimated charger input power",
     "current_charging_session_energy": "Current charging session energy",
     "last_charging_session_energy": "Last charging session energy",
     "total_battery_energy_charged": "Total battery energy charged",
@@ -45,6 +47,8 @@ class Ledger(TypedDict):
     completed: dict[str, Any] | None
     battery: float
     input_energy: float
+    interval_start: NotRequired[str]
+    interval_kwh: NotRequired[float]
 
 
 def charging_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Ledger]]:
@@ -79,7 +83,11 @@ def snapshot(car: VehicleState, stale_minutes: float) -> Sample | None:
 def summary(session: Session, sample: Sample) -> dict[str, Any]:
     energy = (session["peak_soc"] - session["start_soc"]) * sample["capacity"] / 100
     duration = datetime.fromisoformat(sample["at"]) - datetime.fromisoformat(session["started_at"])
-    return {**session, "end_soc": sample["soc"], "reported_at": sample["at"],
+    hours = duration.total_seconds() / 3600
+    average = energy / hours if hours > 0 and energy > 0 else None
+    return {**session, "average_battery_power_kw": round(average, 2) if average else None,
+            "average_input_power_kw": round(average * 100 / session["efficiency"], 2) if average else None,
+            "end_soc": sample["soc"], "reported_at": sample["at"],
             "duration_s": int(duration.total_seconds()), "battery_capacity_kwh": sample["capacity"],
             "battery_energy_kwh": round(energy, 6), "input_energy_kwh": round(energy * 100 / session["efficiency"], 6)}
 
@@ -93,6 +101,8 @@ def advance(previous: Ledger | None, sample: Sample, efficiency: float) -> Ledge
     last = previous["sample"]
     gap = (datetime.fromisoformat(sample["at"]) - datetime.fromisoformat(last["at"])).total_seconds()
     result = previous.copy()
+    result.pop("interval_start", None)
+    result.pop("interval_kwh", None)
     result["sample"] = sample
     session = previous["active"]
     moved = last["odometer"] is not None and sample["odometer"] is not None and last["odometer"] != sample["odometer"]
@@ -109,6 +119,11 @@ def advance(previous: Ledger | None, sample: Sample, efficiency: float) -> Ledge
     if session is not None:
         if sample["soc"] > session["peak_soc"]:
             gain = (sample["soc"] - session["peak_soc"]) * sample["capacity"] / 100
+            # Exclude waiting before a charge, recovery after a dip and the final idle interval.
+            if (last["charging"] and sample["charging"] and last["soc"] == session["peak_soc"]
+                    and 60 <= gap <= 3600):
+                result["interval_start"] = last["at"]
+                result["interval_kwh"] = gain
             result["battery"] += gain
             result["input_energy"] += gain * 100 / session["efficiency"]
             session = session.copy()
@@ -120,7 +135,32 @@ def advance(previous: Ledger | None, sample: Sample, efficiency: float) -> Ledge
     return result
 
 
+def publish_power(car: VehicleState, ledger: Ledger, fresh: bool) -> None:
+    """Report the last observed interval, never infer instant power from one percentage."""
+    sample, active = ledger["sample"], ledger["active"]
+    attrs: dict[str, Any] = {"estimated": True, "reported_at": sample["at"]}
+    battery = charger = None
+    if fresh and not active:
+        battery = charger = 0.0
+    elif fresh and active:
+        attrs["efficiency"] = active["efficiency"]
+        start, gain = ledger.get("interval_start"), ledger.get("interval_kwh")
+        if isinstance(start, str) and reported_age(start) is not None and finite_number(gain) and gain > 0:
+            seconds = (datetime.fromisoformat(sample["at"]) - datetime.fromisoformat(start)).total_seconds()
+            if 60 <= seconds <= 3600:
+                battery = gain * 3600 / seconds
+                charger = battery * 100 / active["efficiency"]
+                attrs.update(interval_start=start, interval_seconds=round(seconds, 3))
+    for key, power in (("estimated_battery_charging_power", battery), ("estimated_charger_input_power", charger)):
+        car["readings"][key] = {
+            "name": CHARGE_NAMES[key], "domain": "sensor", "source": "batteries",
+            "device_class": "power", "unit_of_measurement": "kW", "state_class": "measurement",
+            "value": round(power, 2) if power is not None else None, "attributes": attrs.copy(),
+        }
+
+
 def publish(car: VehicleState, ledger: Ledger, fresh: bool) -> None:
+    publish_power(car, ledger, fresh)
     active, completed = ledger["active"], ledger["completed"]
     sample = ledger["sample"]
     current = summary(active, sample) if active else {}

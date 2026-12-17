@@ -24,7 +24,7 @@ def report(minutes, soc, active=True, **fields):
         "charging": active, "status": "charging" if active else "notCharging", **fields}}
 
 
-async def test_sessions(hass: HomeAssistant, pleos_entry: MockConfigEntry, pleos_api: dict[str, AsyncMock]):
+async def test_sessions(hass: HomeAssistant, pleos_entry: MockConfigEntry, pleos_api: dict[str, AsyncMock], freezer):
     data = report(80, 67, False, remainTime=180)
     pleos_api["get"].side_effect = lambda path: data if path.endswith("/batteries") else None
     events = []
@@ -33,7 +33,7 @@ async def test_sessions(hass: HomeAssistant, pleos_entry: MockConfigEntry, pleos
     await hass.async_block_till_done()
     car_id = vehicle_id(account_id(pleos_entry), CAR["vin"])
     registry = er.async_get(hass)
-    current, last, battery, input_energy = [
+    battery_kw, charger_kw, current, last, battery, input_energy = [
         registry.async_get_entity_id("sensor", DOMAIN, car_id + "_" + key) for key in CHARGE_NAMES
     ]
 
@@ -45,6 +45,11 @@ async def test_sessions(hass: HomeAssistant, pleos_entry: MockConfigEntry, pleos
         await pleos_entry.runtime_data.async_refresh()
         await hass.async_block_till_done()
 
+    assert value(battery_kw) == value(charger_kw) == 0
+    for entity in (battery_kw, charger_kw):
+        attrs = hass.states.get(entity).attributes
+        assert (attrs["unit_of_measurement"], attrs["device_class"], attrs["state_class"]) == (
+            "kW", "power", "measurement")
     assert value(current) == value(battery) == value(input_energy) == 0
     assert hass.states.get(last).state == "unknown"
     assert hass.states.get(current).attributes["active"] is False
@@ -53,6 +58,7 @@ async def test_sessions(hass: HomeAssistant, pleos_entry: MockConfigEntry, pleos
         assert (attrs["unit_of_measurement"], attrs["device_class"], attrs["state_class"]) == (
             "kWh", "energy", "total_increasing")
     await poll(report(70, 70, status="fastCharging"))
+    assert hass.states.get(battery_kw).state == hass.states.get(charger_kw).state == "unknown"
     assert value(current) == pytest.approx(1.944)
     assert hass.states.get(current).attributes["active"]
     await poll(report(65, 69))
@@ -63,8 +69,11 @@ async def test_sessions(hass: HomeAssistant, pleos_entry: MockConfigEntry, pleos
     await poll(report(55, 72))
     assert await hass.config_entries.async_reload(pleos_entry.entry_id)
     await hass.async_block_till_done()
+    assert value(battery_kw) == 15.55 and value(charger_kw) == 17.28
+    assert hass.states.get(battery_kw).attributes["interval_seconds"] == pytest.approx(300, abs=1)
     assert value(current) == pytest.approx(3.24)
     await poll(report(50, 75, False, plugin="disconnected"))
+    assert value(battery_kw) == value(charger_kw) == 0
     assert value(current) == 0
     assert value(last) == value(battery) == pytest.approx(5.184)
     assert value(input_energy) == pytest.approx(5.76)
@@ -74,6 +83,8 @@ async def test_sessions(hass: HomeAssistant, pleos_entry: MockConfigEntry, pleos
     assert (event["start_soc"], event["end_soc"]) == (67, 75)
     assert event["duration_s"] == pytest.approx(1800, abs=2)
     assert event["input_energy_kwh"] == 5.76
+    assert event["average_battery_power_kw"] == 10.37
+    assert event["average_input_power_kw"] == 11.52
     assert event["ended_at"] == data["timestamp"]
     assert await hass.config_entries.async_reload(pleos_entry.entry_id)
     await hass.async_block_till_done()
@@ -92,6 +103,7 @@ async def test_sessions(hass: HomeAssistant, pleos_entry: MockConfigEntry, pleos
                 report(17, 80, plugin="disconnected"), report(120, 90)):
         await poll(bad)
         assert hass.states.get(current).state == "unknown"
+        assert hass.states.get(battery_kw).state == hass.states.get(charger_kw).state == "unknown"
         assert value(battery) == pytest.approx(11.664)
     assert await hass.config_entries.async_unload(pleos_entry.entry_id)
     await async_remove_entry(hass, pleos_entry)
@@ -166,3 +178,35 @@ async def test_separate_vehicles_and_retained_charge(hass: HomeAssistant):
     assert tracker.saved["a"]["battery"] == 5
     assert tracker.saved["a"]["input_energy"] == pytest.approx(5 / 0.9)
     assert tracker.saved["b"]["battery"] == 10
+
+
+def test_power_uses_vehicle_intervals_and_session_efficiency():
+    from custom_components.pleos_vehicle_data.charging import publish_power
+
+    now = datetime.now(timezone.utc)
+
+    def sample(seconds, soc, **changes):
+        return Sample(at=(now - timedelta(seconds=seconds)).isoformat(), soc=soc, capacity=64.8,
+                      plugged=True, charging=True, odometer=100) | changes
+
+    def powers(ledger, fresh=True):
+        car = {"readings": {}}
+        publish_power(car, ledger, fresh)
+        return tuple(r["value"] for r in car["readings"].values())
+
+    initial = advance(None, sample(3600, 67), 90)
+    assert powers(initial) == (None, None)
+    measured = advance(initial, sample(0, 77), 80)
+    assert powers(measured) == (6.48, 7.2)
+    assert powers(advance(measured, sample(0, 77), 80)) == (6.48, 7.2)
+    assert powers(measured, fresh=False) == (None, None)
+    assert powers(measured | {"interval_start": now.isoformat()}) == (None, None)
+    assert powers(measured | {"interval_start": "invalid"}) == (None, None)
+    for next_sample in (sample(3590, 68), sample(0, 67), sample(0, 65), sample(0, 77, odometer=102),
+                        sample(0, 77, capacity=65)):
+        assert powers(advance(initial, next_sample, 90)) == (None, None)
+    dipped = advance(initial, sample(1800, 65), 90)
+    assert powers(advance(dipped, sample(0, 70), 90)) == (None, None)
+    old = advance(None, sample(3700, 67), 90)
+    assert powers(advance(old, sample(0, 77), 90)) == (None, None)
+    assert powers(advance(initial, sample(0, 77, charging=False), 90)) == (0, 0)

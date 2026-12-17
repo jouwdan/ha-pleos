@@ -152,6 +152,12 @@
       "batteries_charge_stateofcharge": {
         "name": "Battery level"
       },
+      "estimated_battery_charging_power": {
+        "name": "Estimated battery charging power"
+      },
+      "estimated_charger_input_power": {
+        "name": "Estimated charger input power"
+      },
       "current_charging_session_energy": {
         "name": "Current charging session energy"
       },

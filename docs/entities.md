@@ -117,6 +117,16 @@ The session attributes include `started_at`, `duration_s`, `start_soc`, `end_soc
 
 Timestamps bound the observed interval and can include waiting time. Polling can miss short sessions, driving between reports or part of a charge. Rounded percentages, battery ageing and variable charging losses affect accuracy. Use a charger meter for billing. Repeated and older reports do not increase totals. Checkpoints survive restarts and temporary vehicle absence. Removing the integration entry clears them.
 
+### Estimated charging power
+
+**Estimated battery charging power** and **Estimated charger input power** show average kW between two active charging reports. The calculation uses vehicle timestamps, so repeated polling of one report does not change the interval. Both sensors expose `interval_start` and `interval_seconds` when an estimate is available.
+
+For example, a 64.8 kWh battery rising from 67% to 77% in one hour gains 6.48 kWh. The average battery power is **6.48 kW** and the input estimate at 90% efficiency is **7.20 kW**. These are two views of the same charge. Use the cumulative energy sensors for totals.
+
+A fresh idle report gives zero. An active report needs a positive gain from the previous session high, two active observations 1–60 minutes apart and no detected drive or capacity change. A flat percentage can hide a small gain, so an inconclusive interval shows unknown. Stale and out-of-order reports cannot supply a current estimate. The next poll updates the values.
+
+Current and completed session summaries also include `average_battery_power_kw` and `average_input_power_kw` for the entire observed interval when energy and elapsed time are positive. That interval may include waiting time. Rounded percentages, delayed reports and fluctuating charging losses limit accuracy.
+
 ## Data freshness and retained readings
 
 Status endpoints have reporting-time and data-age sensors when the vehicle supplies a valid timestamp. Readings stay visible while the car is parked; check `reported_at`, `data_age_minutes` and `data_stale` for their age. Turning off location in the [options](configuration.md#options) disables both location requests and GPS tracking.
