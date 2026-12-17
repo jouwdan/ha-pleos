@@ -94,6 +94,29 @@ Attributes include `aggregation: since_installation`, `estimated: true`, the cum
 
 This remains an estimate of **observed** usage, not an energy meter or a complete record of every drive. Battery ageing and usable versus reported capacity, rounded percentages, heating while parked, and charging or V2L missed between reports can affect it. It does not measure charger energy, charging losses or regenerated energy. Fuel/hybrid economy is not calculated.
 
+## Charging sessions
+
+Pure EVs with a valid capacity, battery percentage, plug state and charging status can track observed charging sessions. Tracking starts with the first valid report after installation. Historical trips and earlier charges are excluded.
+
+| Sensor | Value in kWh |
+| --- | --- |
+| **Current charging session energy** | Estimated battery gain so far. Zero while idle and unknown without a usable current report. |
+| **Last charging session energy** | Battery gain in the most recently finished session. Unknown until one finishes. |
+| **Total battery energy charged** | Cumulative observed battery gain across sessions, including the current one. |
+| **Total estimated charging input** | Cumulative battery gain divided by the efficiency in effect for each session. |
+
+Both totals use the `total_increasing` state class. They cover **all charging locations**, including public chargers. They describe the same charging activity from two perspectives. Adding them together or adding either one to an existing charger meter double counts energy.
+
+For example, a rise from 67% to 75% in a 64.8 kWh battery adds 5.184 kWh to the battery total. At 90% efficiency, the estimated charger input is 5.76 kWh. Change **Settings → Devices & services → Pleos Vehicle Data → Configure → Freshness and privacy → Estimated charging efficiency** to adjust the assumption for new sessions. Existing sessions and past totals keep their original efficiency.
+
+### How sessions are counted
+
+A session requires a connected plug, a positive charging flag and an active charging status. A lower plugged-in percentage observed within the preceding hour can supply the starting point. Otherwise counting starts at the first active report. Only increases above the session's previous highest percentage add energy. An idle or scheduled report ends the session. A changed capacity, a gap over 24 hours or movement detected by matching odometer reports ends it at the last observation with `interrupted: true`.
+
+The session attributes include `started_at`, `duration_s`, `start_soc`, `end_soc`, `peak_soc`, `battery_capacity_kwh`, `efficiency` (percent), `battery_energy_kwh` and `input_energy_kwh`. The completed session adds `ended_at` and `interrupted`. The `pleos_vehicle_data_charging_session_completed` event carries the summary, `vehicle_id` and `device_id` after the session is saved. Filter on `interrupted: false` for normal stops.
+
+Timestamps bound the observed interval and can include waiting time. Polling can miss short sessions, driving between reports or part of a charge. Rounded percentages, battery ageing and variable charging losses affect accuracy. Use a charger meter for billing. Repeated and older reports do not increase totals. Checkpoints survive restarts and temporary vehicle absence. Removing the integration entry clears them.
+
 ## Data freshness and retained readings
 
 Status endpoints have reporting-time and data-age sensors when the vehicle supplies a valid timestamp. Readings stay visible while the car is parked; check `reported_at`, `data_age_minutes` and `data_stale` for their age. Turning off location in the [options](configuration.md#options) disables both location requests and GPS tracking.

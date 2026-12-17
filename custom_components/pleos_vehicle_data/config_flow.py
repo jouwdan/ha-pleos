@@ -186,7 +186,7 @@ class PleosConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 # Options shown together in the form; entry options stay flat.
-OPTION_SECTIONS = {"polling": ("stale_minutes", "location", "reverse_geocode", "geocoder_url", "geocoder_key", "odometer_km_vehicles"),
+OPTION_SECTIONS = {"polling": ("stale_minutes", "charging_efficiency", "location", "reverse_geocode", "geocoder_url", "geocoder_key", "odometer_km_vehicles"),
                    "trips": ("trip_events",),
                    "storage": ("archive",)}
 
@@ -221,6 +221,9 @@ class PleosOptionsFlow(config_entries.OptionsFlowWithReload):
         selectors = {"stale_minutes": minutes(10080), "location": BooleanSelector(), "reverse_geocode": BooleanSelector(),
                      "geocoder_url": TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
                      "geocoder_key": TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                     "charging_efficiency": NumberSelector(NumberSelectorConfig(
+                         min=1, max=100, step=1, mode=NumberSelectorMode.BOX, unit_of_measurement="%",
+                     )),
                      "trip_events": BooleanSelector(),
                      "archive": BooleanSelector(),
                      "odometer_km_vehicles": odometer_selector(vehicles)}

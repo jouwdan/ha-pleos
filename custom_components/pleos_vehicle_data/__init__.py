@@ -13,6 +13,7 @@ from .account import account_id
 from .archive import archive_store, async_clear_archive_issue
 from .const import DOMAIN
 from .coordinator import PleosCoordinator
+from .charging import charging_store
 from .economy import economy_store
 from .models import PleosConfigEntry
 from .ranges import range_store
@@ -87,3 +88,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: PleosConfigEntry) -> No
     await archive_store(hass, entry.entry_id).async_remove()
     await range_store(hass, entry.entry_id).async_remove()
     await economy_store(hass, entry.entry_id).async_remove()
+    await charging_store(hass, entry.entry_id).async_remove()

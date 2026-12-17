@@ -310,7 +310,10 @@ class NativeEntityTests(HomeAssistantTestCase):
                         self.assertIs(registered.disabled_by, entity_registry.RegistryEntryDisabler.INTEGRATION)
                         continue
                     self.assertIsNotNone(state, entity.key)
-                    self.assertNotIn(state.state, ("unknown", "unavailable"), entity.key)
+                    if entity.key == "last_charging_session_energy":
+                        self.assertEqual(state.state, "unknown")  # No completed session on the first poll.
+                    else:
+                        self.assertNotIn(state.state, ("unknown", "unavailable"), entity.key)
             self.assertGreater(len(self.hass.states.async_all()), 100)
         finally:
             for platform in platforms:

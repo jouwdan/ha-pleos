@@ -61,6 +61,7 @@ class Options(TypedDict):
     """Integration options after merging saved values with the defaults."""
 
     stale_minutes: float
+    charging_efficiency: float
     location: bool
     reverse_geocode: bool
     geocoder_url: str

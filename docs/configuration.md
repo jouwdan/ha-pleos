@@ -37,6 +37,7 @@ All settings are in one place: **Settings → Devices & services → Pleos Vehic
 | Section | Option | Default | Range | Effect |
 | --- | --- | --- | --- | --- |
 | Freshness and privacy | **Stale-data threshold** | 60 min | 5–10080 min | Readings older than this get `data_stale: true`. They stay available. |
+| Freshness and privacy | **Estimated charging efficiency** | 90% | 1–100% | Fraction of charger input stored in the battery. Applies to new EV sessions on the account. See [Charging sessions](entities.md#charging-sessions). |
 | Freshness and privacy | **Enable location data and GPS tracking** | On | | Requests the location endpoint and creates the GPS tracker. Off: neither. |
 | Freshness and privacy | **Reverse geocode vehicle location** | Off | | Resolves valid GPS coordinates to a human-readable **Address** sensor. Requires location data and a configured Nominatim-compatible service. |
 | Freshness and privacy | **Reverse geocoding service URL** | Empty | | User-selected Nominatim-compatible endpoint. A base URL or `/reverse` endpoint is accepted. Put credentials in the separate key field; URLs with login details, query parameters or fragments are rejected. Redirects are not followed. No coordinates are sent when empty. |

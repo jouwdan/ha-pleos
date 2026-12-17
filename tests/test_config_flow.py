@@ -192,7 +192,8 @@ class ConfigFlowTests(HomeAssistantTestCase):
         self.assertEqual(submitted["polling"]["stale_minutes"], 60)
         # Unchanged fields keep their defaults inside each section.
         self.assertEqual(submitted["trips"], {"trip_events": True})
-        for invalid in ({"stale_minutes": 1}, {"stale_minutes": 10081}, {"poll_minutes": 15}):
+        for invalid in ({"stale_minutes": 1}, {"stale_minutes": 10081}, {"poll_minutes": 15},
+                        {"charging_efficiency": 0}, {"charging_efficiency": 101}):
             with self.subTest(invalid=invalid), self.assertRaises(Exception):
                 form["data_schema"]({"polling": {"stale_minutes": 60, "location": True, "reverse_geocode": False, "geocoder_url": "", "geocoder_key": ""} | invalid,
                                      "trips": {}, "storage": {}})
@@ -204,11 +205,11 @@ class ConfigFlowTests(HomeAssistantTestCase):
         self.assertEqual([(field["name"], field["type"], field["expanded"]) for field in fields],
                          [("polling", "expandable", True), ("trips", "expandable", True), ("storage", "expandable", True)])
         self.assertEqual([item["name"] for item in fields[0]["schema"]],
-                         ["stale_minutes", "location", "reverse_geocode", "geocoder_url", "geocoder_key", "odometer_km_vehicles"])
+                         ["stale_minutes", "charging_efficiency", "location", "reverse_geocode", "geocoder_url", "geocoder_key", "odometer_km_vehicles"])
 
         # Saved options stay flat, so the coordinator and existing entries read them unchanged.
         result = await flow.async_step_init(submitted)
-        self.assertEqual(result["data"], {"stale_minutes": 60, "location": False, "reverse_geocode": False, "geocoder_url": "", "geocoder_key": "",
+        self.assertEqual(result["data"], {"stale_minutes": 60, "charging_efficiency": 90, "location": False, "reverse_geocode": False, "geocoder_url": "", "geocoder_key": "",
                                           "trip_events": True, "archive": True,
                                           "odometer_km_vehicles": []})
 
@@ -218,7 +219,7 @@ class ConfigFlowTests(HomeAssistantTestCase):
         flow.hass = self.hass
         flow.handler = self.entry.entry_id
         defaults = (await flow.async_step_init())["data_schema"]({"polling": {}, "trips": {}, "storage": {}})
-        self.assertEqual(defaults, {"polling": {"stale_minutes": 90, "location": True, "reverse_geocode": False, "geocoder_url": "", "geocoder_key": "",
+        self.assertEqual(defaults, {"polling": {"stale_minutes": 90, "charging_efficiency": 90, "location": True, "reverse_geocode": False, "geocoder_url": "", "geocoder_key": "",
                                                "odometer_km_vehicles": []},
                                     "trips": {"trip_events": False},
                                     "storage": {"archive": False}})
