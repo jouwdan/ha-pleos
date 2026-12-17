@@ -223,6 +223,27 @@ class ConfigFlowTests(HomeAssistantTestCase):
                                     "trips": {"trip_events": False},
                                     "storage": {"archive": False}})
 
+    async def test_capacity_fields_are_per_car_and_can_be_cleared(self):
+        car_id = vehicle_id("kia", CAR["vin"])
+        missing_id = vehicle_id("kia", "SYNTHETIC-MISSING-CAR")
+        self.hass.config_entries.async_update_entry(self.entry, options={"battery_capacity_kwh": {missing_id: 40}})
+        dr.async_get(self.hass).async_get_or_create(config_entry_id=self.entry.entry_id,
+                                                   identifiers={(DOMAIN, car_id)}, name="Example EV")
+        flow = PleosOptionsFlow()
+        flow.hass, flow.handler = self.hass, self.entry.entry_id
+        schema = (await flow.async_step_init())["data_schema"]
+        fields = probatio.to_field_list(schema, custom_serializer=cv.custom_serializer)
+        field = next(item for item in fields[0]["schema"] if item["name"] == "battery_capacity_kwh")
+        self.assertEqual(field["selector"]["object"]["fields"][car_id]["label"], f"Example EV ({car_id[-6:]})")
+        form = {"polling": {}, "trips": {}, "storage": {}}
+        self.assertEqual(schema(form)["polling"]["battery_capacity_kwh"], {missing_id: 40})
+        for invalid in ([], {"other": 50}, {car_id: -1}, {car_id: 1001}, {car_id: True}, {car_id: float("nan")}):
+            with self.subTest(invalid=invalid), self.assertRaises(probatio.Invalid):
+                schema(form | {"polling": {"battery_capacity_kwh": invalid}})
+        form["polling"]["battery_capacity_kwh"] = {car_id: 64.8, missing_id: 0}
+        result = await flow.async_step_init(schema(form))
+        self.assertEqual(result["data"]["battery_capacity_kwh"], {car_id: 64.8})
+
     async def test_odometer_correction_selects_account_cars_and_preserves_missing_car(self):
         car_id = vehicle_id("kia", CAR["vin"])
         missing_id = vehicle_id("kia", "SYNTHETIC-MISSING-CAR")

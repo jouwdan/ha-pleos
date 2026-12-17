@@ -348,6 +348,16 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
         car["sources"][endpoint] = stamp
         rejections = Rejections(endpoint)
         current = readings(endpoint, data, car["vehicle"].get("type"), rejections)
+        if (endpoint == "batteries" and car["vehicle"].get("type") == "EV"
+                and "batteries_charge_stateofcharge" in current
+                and isinstance(data, dict) and isinstance(charge := data.get("charge"), dict)
+                and charge.get("batteryCapacity") is None):
+            capacity = self.options["battery_capacity_kwh"].get(car_id)
+            if finite_number(capacity) and 0 < capacity <= 1000:
+                current["batteries_charge_batterycapacity"] = {
+                    "name": "Battery capacity", "domain": "sensor", "device_class": "energy_storage",
+                    "unit_of_measurement": "kWh", "value": capacity, "attributes": {"capacity_source": "configured"},
+                }
         odometer = current.get("driving_odometer")
         if (odometer and car_id in self.options["odometer_km_vehicles"]
                 and odometer["unit_of_measurement"] == "mi"):

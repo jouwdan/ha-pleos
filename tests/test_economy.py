@@ -37,6 +37,8 @@ class EconomyTests(HomeAssistantTestCase):
         self.battery = {"timestamp": self.at(minutes), "charge": {
             "stateOfCharge": soc, "batteryCapacity": capacity, "plugin": "disconnected",
             "charging": False, "status": "notCharging", **(charge or {})}}
+        if capacity is ...:
+            del self.battery["charge"]["batteryCapacity"]
         self.driving = {"timestamp": self.at(minutes if driving_minutes is None else driving_minutes),
                         "odometer": {"value": km, "unit": unit}}
         def serve(path):
@@ -83,6 +85,30 @@ class EconomyTests(HomeAssistantTestCase):
         for value in (True, -1, "256320", float("nan"), float("inf"), None):
             self.assertNotIn(CAPACITY, readings("batteries", {"charge": {"batteryCapacity": value}}, "EV"))
         self.assertNotIn(CAPACITY, readings("batteries", {"charge": {"batteryCapacity": 71.2, "unit": "kWh"}}, "EV"))
+
+    async def test_configured_capacity_supports_consumption_until_pleos_reports_capacity(self):
+        self.coordinator.options["battery_capacity_kwh"] = {CAR_ID: 64.8}
+        await self.poll(capacity=None)
+        sensor = await self.register_sensor(CAPACITY)
+        self.assertEqual(sensor.native_value, 64.8)
+        self.assertEqual(sensor.extra_state_attributes["capacity_source"], "configured")
+        self.assertIsNone(self.battery["charge"]["batteryCapacity"])
+        estimate = await self.poll(km=1050, soc=70, minutes=25, capacity=...)
+        self.assertNotIn("batteryCapacity", self.battery["charge"])
+        self.assertAlmostEqual(estimate["value"], 12.96)
+        self.assertEqual(estimate["attributes"]["battery_capacity_kwh"], 64.8)
+        await self.poll(km=1060, soc=68, minutes=20)
+        self.assertEqual(sensor.native_value, 71.2)
+        self.assertNotIn("capacity_source", sensor.extra_state_attributes)
+
+    async def test_fallback_only_fills_missing_capacity_on_selected_ev_with_charge_level(self):
+        other = CAR | {"vin": "SYNTHETIC-OTHER"}
+        self.coordinator.options["battery_capacity_kwh"] = {CAR_ID: 64.8}
+        await self.poll(capacity=None, cars=[CAR, other])
+        self.assertNotIn(CAPACITY, self.coordinator.data["cars"][vehicle_id("kia", other["vin"])]["readings"])
+        for inputs in ({"soc": None}, {"capacity": "invalid"}, {"cars": [CAR | {"type": "HEV"}]}):
+            await self.poll(**({"capacity": None} | inputs))
+            self.assertNotIn(CAPACITY, self.coordinator.data["cars"][CAR_ID]["readings"])
 
     async def test_accumulates_distance_and_soc_instead_of_averaging_poll_ratios(self):
         self.assertIsNone((await self.poll())["value"])

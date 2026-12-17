@@ -68,6 +68,7 @@ class Options(TypedDict):
     trip_events: bool
     archive: bool
     odometer_km_vehicles: list[str]
+    battery_capacity_kwh: dict[str, float]
 
 
 type PleosConfigEntry = ConfigEntry[PleosCoordinator]
