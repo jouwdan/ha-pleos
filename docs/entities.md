@@ -49,6 +49,8 @@ The general tyre warning and each wheel warning come from this list independentl
 
 In **Settings → Devices & services → Pleos Vehicle Data → Configure → Diagnostics**, enable **Show Pleos Diagnostics in the sidebar** and save. Administrators can then open **Pleos Diagnostics** at `/pleos-diagnostics`. This optional panel uses Home Assistant's frontend and the Vehicle capabilities sensors. It needs no dashboard edits, external resources or additional Pleos requests.
 
+Check **Vehicle Warnings** beneath the totals to see active warnings first, the local report time and freshness. Search for a wheel or warning name to narrow the list. The field status filter affects only **Field availability**, so it cannot hide an active warning.
+
 Choose a vehicle, search by endpoint or field, and filter by status. Select an endpoint heading to collapse or expand it. The summary always covers the entire report. The search and status filters apply to the rows below it. Green indicates accepted data, blue a configured input, yellow missing or empty data, orange a stale endpoint, red an error or invalid input, and grey disabled or suppressed data. For configured inputs the original field status appears beneath the label.
 
 The panel lists vehicles from all Pleos accounts. Keep their Vehicle capabilities sensors enabled. Disable the sidebar option on every account to remove the panel. Existing dashboards and sensors are unaffected.

@@ -10,8 +10,8 @@ function element(tag, text, className = "") {
 }
 
 function badge(status) {
-  const tone = problems.has(status) ? "bad" : missing.has(status) ? "missing" :
-    ["available", "reported"].includes(status) ? "good" :
+  const tone = status === "active" || problems.has(status) ? "bad" : missing.has(status) ? "missing" :
+    ["available", "reported", "inactive"].includes(status) ? "good" :
     status === "configured" ? "custom" : status === "stale" ? "stale" : "other";
   return element("span", status.replaceAll("_", " "), "badge " + tone);
 }
@@ -40,6 +40,14 @@ class PleosDiagnostics extends HTMLElement {
         article {padding:14px 16px; color:var(--secondary-text-color); font-size:13px}
         strong {display:block; font-size:25px; color:var(--primary-text-color); font-weight:600}
         p {color:var(--secondary-text-color); font-size:14px; margin:14px 0 20px}
+        #warnings {margin:18px 0; border:1px solid var(--divider-color); border-radius:14px;
+          background:var(--card-background-color); overflow:hidden}
+        h2 {font-size:18px; margin:0 0 10px}
+        #warnings h2 {display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:14px 16px 0}
+        #warnings p {margin:6px 16px 14px}
+        #warnings .badge {text-transform:capitalize}
+        #warnings .active {background:color-mix(in srgb,#e94a53 6%,transparent); font-weight:600}
+        #warnings .warning-list {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr))}
         #groups {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,345px),1fr));
           align-items:start; gap:14px}
         summary {cursor:pointer; padding:16px; font-weight:600}
@@ -61,9 +69,9 @@ class PleosDiagnostics extends HTMLElement {
       <main>
         <div class="controls">
           <select id="vehicle" aria-label="Vehicle"></select>
-          <input type="search" placeholder="Search fields or endpoints" aria-label="Search fields or endpoints">
+          <input type="search" placeholder="Search fields, warnings or endpoints" aria-label="Search fields, warnings or endpoints">
           <select id="filter" aria-label="Filter by status">
-            <option value="all">All statuses</option>
+            <option value="all">All field statuses</option>
             <option value="missing">Missing, null or no data</option>
             <option value="issues">Errors, invalid or rejected</option>
             <option value="stale">Stale endpoints</option>
@@ -72,6 +80,8 @@ class PleosDiagnostics extends HTMLElement {
           </select>
         </div>
         <div id="stats"></div>
+        <section id="warnings" aria-label="Vehicle Warnings"></section>
+        <h2>Field availability</h2>
         <p role="status"></p>
         <div id="groups"></div>
       </main>`;
@@ -108,15 +118,47 @@ class PleosDiagnostics extends HTMLElement {
     this.render();
   }
 
+  renderWarnings(attrs, query) {
+    const section = this.shadowRoot.querySelector("#warnings");
+    const flags = Object.entries(attrs.vehicle_warnings || {});
+    const active = flags.filter(([, value]) => value === "active").length;
+    const unknown = flags.filter(([, value]) => value === "unknown").length;
+    const status = attrs.endpoint_status?.["Vehicle status"] || "unknown";
+    const title = element("h2", "Vehicle Warnings");
+    title.append(badge(status));
+    section.append(title);
+    const date = new Date(attrs.warnings_reported_at || "");
+    if (!flags.length || !Number.isFinite(date.getTime())) {
+      section.append(element("p", "No valid warning report. Warning states are unknown."));
+    } else {
+      const note = element("p", active + " active · " + (flags.length - active - unknown) +
+        " inactive · " + unknown + " unknown · Reported " + date.toLocaleString());
+      if (status === "stale") note.append(" · These are past observations.");
+      if (attrs.unmapped_warning_count) note.append(" · Additional unmapped codes: " + attrs.unmapped_warning_count);
+      section.append(note);
+    }
+    const list = element("div", "", "warning-list");
+    flags.sort(([a, x], [b, y]) => Number(y === "active") - Number(x === "active") || a.localeCompare(b));
+    for (const [name, value] of flags) {
+      if (!name.toLowerCase().includes(query)) continue;
+      const row = element("div", "", value === "active" ? "row active" : "row");
+      row.append(element("span", name), badge(value));
+      list.append(row);
+    }
+    if (flags.length && !list.childElementCount) section.append(element("p", "No matching warnings."));
+    section.append(list);
+  }
+
   render() {
     const report = this.reports[this.vehicle.selectedIndex];
     const stats = this.shadowRoot.querySelector("#stats");
-    const message = this.shadowRoot.querySelector("p");
+    const message = this.shadowRoot.querySelector("[role=status]");
     const groups = this.shadowRoot.querySelector("#groups");
     for (const group of groups.children) {
       if (group.open) this.closedGroups.delete(group.dataset.name);
       else this.closedGroups.add(group.dataset.name);
     }
+    this.shadowRoot.querySelector("#warnings").replaceChildren();
     stats.replaceChildren();
     groups.replaceChildren();
     if (!report?.attributes.capabilities || ["unknown", "unavailable"].includes(report.state)) {
@@ -137,6 +179,7 @@ class PleosDiagnostics extends HTMLElement {
     metric(statuses.filter(s => problems.has(s)).length, "Fields with errors");
 
     const query = this.search.value.trim().toLowerCase();
+    this.renderWarnings(report.attributes, query);
     const filter = this.filter.value;
     let count = 0;
     for (const [name, fields] of endpoints) {
