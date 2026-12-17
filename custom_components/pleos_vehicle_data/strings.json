@@ -82,6 +82,7 @@
             "description": "Vehicle snapshots are requested every 15 minutes. More frequent requests do not make the car upload sooner. Valid last-reported values stay visible while the car is parked.",
             "data": {
               "stale_minutes": "Stale-data threshold",
+              "charging_efficiency": "Estimated charging efficiency",
               "location": "Enable location data and GPS tracking",
               "odometer_km_vehicles": "Correct odometer kilometres labelled as miles",
               "battery_capacity_kwh": "EV battery capacity fallback",
@@ -90,6 +91,7 @@
               "geocoder_key": "Reverse geocoding API key / token"
             },
             "data_description": {
+              "charging_efficiency": "Percentage of charger input stored in the battery. Applies to new EV sessions on this account. Use 100% to ignore losses.",
               "stale_minutes": "Older readings are marked with data_stale; they do not become unavailable.",
               "location": "Queries the location endpoint and exposes its data. A map tracker is created only for valid WGS84 coordinates.",
               "odometer_km_vehicles": "Select only cars whose API odometer value is in kilometres but labelled miles. Home Assistant will then convert it to your preferred display unit. Leave empty for correctly reported units. This affects new readings only; existing history and statistics are not repaired. Clear the selection if Pleos fixes the underlying data.",
@@ -154,6 +156,24 @@
       },
       "batteries_charge_stateofcharge": {
         "name": "Battery level"
+      },
+      "estimated_battery_charging_power": {
+        "name": "Estimated battery charging power"
+      },
+      "estimated_charger_input_power": {
+        "name": "Estimated charger input power"
+      },
+      "current_charging_session_energy": {
+        "name": "Current charging session energy"
+      },
+      "last_charging_session_energy": {
+        "name": "Last charging session energy"
+      },
+      "total_battery_energy_charged": {
+        "name": "Total battery energy charged"
+      },
+      "total_estimated_charging_input": {
+        "name": "Total estimated charging input"
       },
       "batteries_charge_status": {
         "name": "Charging status",

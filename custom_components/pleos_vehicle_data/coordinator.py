@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .account import account_id, vehicle_ids
 from pleos_client import ApiError, AuthError, PleosClient
 from .archive import ResponseArchive
+from .charging import ChargingSessions
 from .const import (BRANDS, DEFAULT_OPTIONS, DOMAIN, ENDPOINTS, ENDPOINT_NAMES, SNAPSHOT_ENDPOINTS,
                     SNAPSHOT_POLL_MINUTES, TRIP_ENDPOINTS, TRIP_POLL_MINUTES)
 from .data import (Rejections, finite_number, identifier, location, new_trips, readings, reported_age, trip_readings,
@@ -54,6 +55,7 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self.new_trips: list[tuple[str, str, Trip]] = []  # [(car_id, endpoint, trip)] found in the running poll.
         self.statistics = TripStatistics(hass, entry.entry_id)
         self.fetched_trips: list[tuple[str, str, object]] = []  # [(car_id, endpoint, data)] returned in the running poll.
+        self.charging = ChargingSessions(hass, entry.entry_id)
         self.ranges = RangeCache(hass, entry.entry_id)
         self.economy = EVEconomy(hass, entry.entry_id)
         self.geocoder = ReverseGeocoder(
@@ -146,6 +148,7 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
             await self.trips.save_window()
             await self._queue_trip_events()
             await self._update_statistics(result)
+            await self.charging.apply(result["cars"], self.options["stale_minutes"], self.options["charging_efficiency"])
             if result["status"] != "rate_limited":
                 for car_id, car in trip_cache.items():
                     self.trips.remember(car_id, now, car)

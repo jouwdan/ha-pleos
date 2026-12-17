@@ -7,6 +7,7 @@ does not add fields to this supported discovery catalog.
 
 import re
 
+from .charging import CHARGE_NAMES
 from .const import ENDPOINT_NAMES, ENDPOINTS, SNAPSHOT_ENDPOINTS, TRIP_ENDPOINTS
 from .data import NAMES, ON_OFF_KEYS, OPENING_CLASSES, TRIP_BINARY, TRIP_FIELDS, TRIP_NAMES, WARNING_NAMES, identifier, label
 
@@ -49,7 +50,7 @@ def _sensor_names() -> dict[str, str]:
             if key not in TRIP_BINARY:
                 names[key] = TRIP_NAMES[field] + " (last trip)"
     names["driving_data_trip_distance"] = "Trip distance (last trip)"
-    return names | NUMBERED_RANGE_NAMES
+    return names | NUMBERED_RANGE_NAMES | CHARGE_NAMES
 
 
 ENTITY_NAMES = {

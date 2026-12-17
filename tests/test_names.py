@@ -11,6 +11,7 @@ from homeassistant.helpers import entity_registry
 from homeassistant.helpers.entity_platform import EntityPlatform
 
 from custom_components.pleos_vehicle_data.binary_sensor import ReadingBinarySensor
+from custom_components.pleos_vehicle_data.charging import CHARGE_NAMES
 from custom_components.pleos_vehicle_data.const import DOMAIN, ENDPOINTS, TRIP_ENDPOINTS
 from custom_components.pleos_vehicle_data.data import TRIP_FIELDS, readings, trip_readings, vehicle_id
 from custom_components.pleos_vehicle_data.device_tracker import VehicleTracker
@@ -87,7 +88,7 @@ class TranslationFileTests(unittest.TestCase):
             produced |= readings(endpoint, payload, "HV")
         for endpoint in TRIP_ENDPOINTS:
             produced |= trip_readings(endpoint, trip_payload(endpoint))[0]
-        translated = {key for names in ENTITY_NAMES.values() for key in names}
+        translated = {key for names in ENTITY_NAMES.values() for key in names} - CHARGE_NAMES.keys()
         for key, reading in produced.items():
             with self.subTest(key=key):
                 self.assertIn(key, ENTITY_NAMES[reading["domain"]], "documented field without a translation")
