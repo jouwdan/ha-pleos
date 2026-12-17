@@ -192,7 +192,8 @@ class ConfigFlowTests(HomeAssistantTestCase):
         self.assertEqual(submitted["polling"]["stale_minutes"], 60)
         # Unchanged fields keep their defaults inside each section.
         self.assertEqual(submitted["trips"], {"trip_events": True})
-        for invalid in ({"stale_minutes": 1}, {"stale_minutes": 10081}, {"poll_minutes": 15}):
+        for invalid in ({"stale_minutes": 1}, {"stale_minutes": 10081}, {"poll_minutes": 15},
+                        {"charging_efficiency": 0}, {"charging_efficiency": 101}):
             with self.subTest(invalid=invalid), self.assertRaises(Exception):
                 form["data_schema"]({"polling": {"stale_minutes": 60, "location": True, "reverse_geocode": False, "geocoder_url": "", "geocoder_key": ""} | invalid,
                                      "trips": {}, "storage": {}, "diagnostics": {}})
@@ -205,12 +206,12 @@ class ConfigFlowTests(HomeAssistantTestCase):
                          [("polling", "expandable", True), ("trips", "expandable", True), ("storage", "expandable", True),
                           ("diagnostics", "expandable", True)])
         self.assertEqual([item["name"] for item in fields[0]["schema"]],
-                         ["stale_minutes", "location", "reverse_geocode", "geocoder_url", "geocoder_key", "odometer_km_vehicles"])
+                         ["stale_minutes", "charging_efficiency", "location", "reverse_geocode", "geocoder_url", "geocoder_key", "odometer_km_vehicles"])
 
         submitted["diagnostics"]["diagnostics_panel"] = True
         # Saved options stay flat, so the coordinator and existing entries read them unchanged.
         result = await flow.async_step_init(submitted)
-        self.assertEqual(result["data"], {"stale_minutes": 60, "location": False, "reverse_geocode": False, "geocoder_url": "", "geocoder_key": "",
+        self.assertEqual(result["data"], {"stale_minutes": 60, "charging_efficiency": 90, "location": False, "reverse_geocode": False, "geocoder_url": "", "geocoder_key": "",
                                           "trip_events": True, "archive": True, "diagnostics_panel": True,
                                           "odometer_km_vehicles": []})
 
@@ -220,10 +221,31 @@ class ConfigFlowTests(HomeAssistantTestCase):
         flow.hass = self.hass
         flow.handler = self.entry.entry_id
         defaults = (await flow.async_step_init())["data_schema"]({"polling": {}, "trips": {}, "storage": {}, "diagnostics": {}})
-        self.assertEqual(defaults, {"polling": {"stale_minutes": 90, "location": True, "reverse_geocode": False, "geocoder_url": "", "geocoder_key": "",
+        self.assertEqual(defaults, {"polling": {"stale_minutes": 90, "charging_efficiency": 90, "location": True, "reverse_geocode": False, "geocoder_url": "", "geocoder_key": "",
                                                "odometer_km_vehicles": []},
                                     "trips": {"trip_events": False},
                                     "storage": {"archive": False}, "diagnostics": {"diagnostics_panel": False}})
+
+    async def test_capacity_fields_are_per_car_and_can_be_cleared(self):
+        car_id = vehicle_id("kia", CAR["vin"])
+        missing_id = vehicle_id("kia", "SYNTHETIC-MISSING-CAR")
+        self.hass.config_entries.async_update_entry(self.entry, options={"battery_capacity_kwh": {missing_id: 40}})
+        dr.async_get(self.hass).async_get_or_create(config_entry_id=self.entry.entry_id,
+                                                   identifiers={(DOMAIN, car_id)}, name="Example EV")
+        flow = PleosOptionsFlow()
+        flow.hass, flow.handler = self.hass, self.entry.entry_id
+        schema = (await flow.async_step_init())["data_schema"]
+        fields = probatio.to_field_list(schema, custom_serializer=cv.custom_serializer)
+        field = next(item for item in fields[0]["schema"] if item["name"] == "battery_capacity_kwh")
+        self.assertEqual(field["selector"]["object"]["fields"][car_id]["label"], f"Example EV ({car_id[-6:]})")
+        form = {"polling": {}, "trips": {}, "storage": {}, "diagnostics": {}}
+        self.assertEqual(schema(form)["polling"]["battery_capacity_kwh"], {missing_id: 40})
+        for invalid in ([], {"other": 50}, {car_id: -1}, {car_id: 1001}, {car_id: True}, {car_id: float("nan")}):
+            with self.subTest(invalid=invalid), self.assertRaises(probatio.Invalid):
+                schema(form | {"polling": {"battery_capacity_kwh": invalid}})
+        form["polling"]["battery_capacity_kwh"] = {car_id: 64.8, missing_id: 0}
+        result = await flow.async_step_init(schema(form))
+        self.assertEqual(result["data"]["battery_capacity_kwh"], {car_id: 64.8})
 
     async def test_odometer_correction_selects_account_cars_and_preserves_missing_car(self):
         car_id = vehicle_id("kia", CAR["vin"])

@@ -98,7 +98,15 @@ These remain read-only entities. The API does not support operating locks, windo
 
 **Charge time remaining** is unknown while the same battery report says the plug is disconnected, because Pleos keeps sending the last estimate after unplugging. The reported minutes stay available in its `raw_value` attribute. Without a valid plug state the estimate is shown as reported.
 
+**Estimated charging completion** adds the remaining minutes to the vehicle's battery report timestamp. Home Assistant displays the result in local time. Repeated polls of the same report keep the same finish time. The sensor requires a positive duration, an active charging flag and a matching charging, fast charging or wireless charging status. It stays unknown when the car is waiting for a scheduled charge, disconnected or sending conflicting data. It clears when the estimate passes or the report reaches the stale-data threshold, whichever comes first. Use the charging state to confirm that charging actually stopped.
+
 Pure EVs do not get **Low fuel warning** or **Engine oil warning** entities. Hybrid, combustion and unknown vehicle types keep them; **Brake fluid warning** remains relevant to EVs. The **Warnings** sensor and raw API diagnostics always preserve the complete reported warning list, including unexpected codes. **Key battery warning** displays Low when reported and Normal when absent from a valid list; missing or invalid warning data is unknown, and a failed status request makes current warning entities unavailable.
+
+## Door lock
+
+**Door lock** is a read-only summary of the four side doors in one vehicle status report. Home Assistant displays **Locked** (`off`) only if all four report `locked`. Any `open` door gives **Unlocked** (`on`). Otherwise a `closed`, missing or invalid door leaves the state **Unknown** because a closed door does not confirm the lock position.
+
+The `doors_not_confirmed_locked` attribute lists positions such as `front_left` for that report. Check `reported_at` for the observation time. The sensor becomes unknown at the configured stale-data threshold, even between polls. A failed status request can make it unavailable. The boot, bonnet and windows have separate readings. Pleos uploads can be delayed, so use the sensor for reminders and verify the vehicle directly when security matters.
 
 ## Optional address sensor
 
@@ -106,15 +114,21 @@ Enable **Reverse geocode vehicle location** and configure a Nominatim-compatible
 
 The sensor uses the location report's timestamp and freshness. Lookup failures produce an unknown address with a `geocoding_status` attribute; missing or invalid location timestamps also make it unknown. Failed Pleos location requests make it unavailable. Addresses longer than Home Assistant's 255-character state limit are shortened in the state, with the complete text in `full_address`. Provider attribution is shown when returned. Addresses, the configured URL and API keys are redacted from downloaded diagnostics. Address history can still be recorded locally by Home Assistant.
 
+## Estimated battery energy
+
+For a pure EV with battery capacity and charge level in the same report, **Remaining battery energy** estimates the energy stored in the battery. **Energy to AC charge limit** and **Energy to DC charge limit** use the corresponding limits from that report, even while parked. Each estimate is zero at or above its limit. A missing limit only affects its own sensor. Retained readings from earlier reports are excluded.
+
+For example, at 67% with a 64.8 kWh battery, the estimated remaining energy is 43.42 kWh. Reaching an 80% AC limit takes another 8.42 kWh, while a 100% DC limit takes 21.38 kWh. These estimates assume charge percentage scales linearly with usable capacity. They exclude charging losses and should not be summed as metered electricity consumption.
+
 ## Estimated EV consumption
 
-Pure electric vehicles (`EV`) gain **Estimated EV consumption** once matching battery and odometer reports are available. No extra API calls or manual capacity setting are needed. Home Assistant defaults to **mi/kWh** when its distance unit is miles, otherwise **kWh/100 km**. The sensor’s settings can override this with **Wh/km**, **km/kWh**, **mi/kWh** or **kWh/100 km**; values convert along with the unit.
+Pure electric vehicles (`EV`) gain **Estimated EV consumption** once matching battery and odometer reports are available. If Pleos reports a charge level but omits capacity or returns `null`, open **Settings → Devices & services → Pleos Vehicle Data → Configure → Freshness and privacy → EV battery capacity fallback**. Enter the usable capacity in kWh for the matching EV. Leave it blank or set it to 0 to disable. The **Battery capacity** sensor shows `capacity_source: configured` while using this value. A reported capacity takes precedence. Invalid readings still follow the normal validation rules. Raw responses are unchanged. Home Assistant defaults to **mi/kWh** when its distance unit is miles, otherwise **kWh/100 km**. The sensor’s settings can override this with **Wh/km**, **km/kWh**, **mi/kWh** or **kWh/100 km**; values convert along with the unit.
 
-The estimate is cumulative across valid observed driving periods since installation. Each period uses the drop in battery percentage, reported battery capacity and distance travelled. The sensor divides the **total estimated energy** by the **total observed distance**, rather than averaging individual trip or polling ratios:
+The estimate is cumulative across valid observed driving periods since installation. Each period uses the drop in battery percentage, battery capacity and distance travelled. The sensor divides the **total estimated energy** by the **total observed distance**, rather than averaging individual trip or polling ratios:
 
 `kWh/100 km = total estimated energy (kWh) ÷ total observed distance (km) × 100`
 
-For example, a 71.2 kWh battery dropping from 80% to 70% over 50 km contributes **7.12 kWh**, giving **14.24 kWh/100 km**. After charging, another 5-point drop over 20 km contributes **3.56 kWh**. The cumulative estimate becomes **15.26 kWh/100 km** over 70 km. Each period uses its own reported capacity. The **Battery capacity** sensor converts the API value from kJ to kWh: a PV5 Passenger report of `256320` becomes `71.2 kWh`. Raw diagnostics and archives retain the original number.
+For example, a 71.2 kWh battery dropping from 80% to 70% over 50 km contributes **7.12 kWh**, giving **14.24 kWh/100 km**. After charging, another 5-point drop over 20 km contributes **3.56 kWh**. The cumulative estimate becomes **15.26 kWh/100 km** over 70 km. Each period uses the capacity available at the time. The **Battery capacity** sensor converts the API value from kJ to kWh: a PV5 Passenger report of `256320` becomes `71.2 kWh`. Raw diagnostics and archives retain the original number.
 
 To reduce percentage-rounding noise, each continuous period must cover at least **10 km and a 5-percentage-point drop** before it contributes. The first estimate stays **unknown** until a period meets both minimums. A qualifying period can continue across several drives and parked reports. Further valid observations extend that period without counting its earlier contribution again. Short periods that end before meeting the minimums are excluded.
 
@@ -127,6 +141,39 @@ Attributes include `aggregation: since_installation`, `estimated: true`, the cum
 **Existing installations:** upgrading to 0.11.0 uses the previously saved completed period as the starting contribution. Older versions discarded earlier periods, so the integration cannot reconstruct consumption back to the original installation date. `window_started_at` shows the actual start of the data included. Recorded sensor history is not rewritten.
 
 This remains an estimate of **observed** usage, not an energy meter or a complete record of every drive. Battery ageing and usable versus reported capacity, rounded percentages, heating while parked, and charging or V2L missed between reports can affect it. It does not measure charger energy, charging losses or regenerated energy. Fuel/hybrid economy is not calculated.
+
+## Charging sessions
+
+Pure EVs with a valid capacity, battery percentage, plug state and charging status can track observed charging sessions. Tracking starts with the first valid report after installation. Historical trips and earlier charges are excluded.
+
+| Sensor | Value in kWh |
+| --- | --- |
+| **Current charging session energy** | Estimated battery gain so far. Zero while idle and unknown without a usable current report. |
+| **Last charging session energy** | Battery gain in the most recently finished session. Unknown until one finishes. |
+| **Total battery energy charged** | Cumulative observed battery gain across sessions, including the current one. |
+| **Total estimated charging input** | Cumulative battery gain divided by the efficiency in effect for each session. |
+
+Both totals use the `total_increasing` state class. They cover **all charging locations**, including public chargers. They describe the same charging activity from two perspectives. Adding them together or adding either one to an existing charger meter double counts energy.
+
+For example, a rise from 67% to 75% in a 64.8 kWh battery adds 5.184 kWh to the battery total. At 90% efficiency, the estimated charger input is 5.76 kWh. Change **Settings → Devices & services → Pleos Vehicle Data → Configure → Freshness and privacy → Estimated charging efficiency** to adjust the assumption for new sessions. Existing sessions and past totals keep their original efficiency.
+
+### How sessions are counted
+
+A session requires a connected plug, a positive charging flag and an active charging status. A lower plugged-in percentage observed within the preceding hour can supply the starting point. Otherwise counting starts at the first active report. Only increases above the session's previous highest percentage add energy. An idle or scheduled report ends the session. A changed capacity, a gap over 24 hours or movement detected by matching odometer reports ends it at the last observation with `interrupted: true`.
+
+The session attributes include `started_at`, `duration_s`, `start_soc`, `end_soc`, `peak_soc`, `battery_capacity_kwh`, `efficiency` (percent), `battery_energy_kwh` and `input_energy_kwh`. The completed session adds `ended_at` and `interrupted`. The `pleos_vehicle_data_charging_session_completed` event carries the summary, `vehicle_id` and `device_id` after the session is saved. Filter on `interrupted: false` for normal stops.
+
+Timestamps bound the observed interval and can include waiting time. Polling can miss short sessions, driving between reports or part of a charge. Rounded percentages, battery ageing and variable charging losses affect accuracy. Use a charger meter for billing. Repeated and older reports do not increase totals. Checkpoints survive restarts and temporary vehicle absence. Removing the integration entry clears them.
+
+### Estimated charging power
+
+**Estimated battery charging power** and **Estimated charger input power** show average kW between two active charging reports. The calculation uses vehicle timestamps, so repeated polling of one report does not change the interval. Both sensors expose `interval_start` and `interval_seconds` when an estimate is available.
+
+For example, a 64.8 kWh battery rising from 67% to 77% in one hour gains 6.48 kWh. The average battery power is **6.48 kW** and the input estimate at 90% efficiency is **7.20 kW**. These are two views of the same charge. Use the cumulative energy sensors for totals.
+
+A fresh idle report gives zero. An active report needs a positive gain from the previous session high, two active observations 1–60 minutes apart and no detected drive or capacity change. A flat percentage can hide a small gain, so an inconclusive interval shows unknown. Stale and out-of-order reports cannot supply a current estimate. The next poll updates the values.
+
+Current and completed session summaries also include `average_battery_power_kw` and `average_input_power_kw` for the entire observed interval when energy and elapsed time are positive. That interval may include waiting time. Rounded percentages, delayed reports and fluctuating charging losses limit accuracy.
 
 ## Data freshness and retained readings
 

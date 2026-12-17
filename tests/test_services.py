@@ -37,8 +37,24 @@ class ServiceTests(HomeAssistantTestCase):
 
     async def test_concurrent_requests_batch_account_polls(self):
         self.setup_service()
-        self.client.vehicles = AsyncMock(return_value=[])
-        await asyncio.gather(*(self.call(self.entry.entry_id) for _ in range(5)))
+        release = asyncio.Event()
+
+        async def vehicles():
+            await release.wait()
+            return []
+
+        async def all_waiting():
+            while len(self.coordinator._refresh_waiters) < 5:
+                await asyncio.sleep(0)
+
+        self.client.vehicles = AsyncMock(side_effect=vehicles)
+        calls = [asyncio.create_task(self.call(self.entry.entry_id)) for _ in range(5)]
+        try:
+            # Keep the poll in flight until every service call has joined it.
+            await asyncio.wait_for(all_waiting(), 5)
+        finally:
+            release.set()
+            await asyncio.gather(*calls)
         self.client.vehicles.assert_awaited_once_with()
         self.assertEqual(self.coordinator.data, {"status": "no_vehicles", "cars": {}})
 

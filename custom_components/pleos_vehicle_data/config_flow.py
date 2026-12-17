@@ -14,6 +14,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector, NumberSelector, NumberSelectorConfig, NumberSelectorMode,
+    ObjectSelector, ObjectSelectorConfig,
     SelectOptionDict, SelectSelector, SelectSelectorConfig, SelectSelectorMode,
     TextSelector, TextSelectorConfig, TextSelectorType,
 )
@@ -22,7 +23,7 @@ from .account import account_id, credential_id, has_known_vehicle, vehicle_ids
 from pleos_client import ApiError, AuthError, PleosClient
 from .const import BRANDS, DEFAULT_OPTIONS, DOMAIN
 from .models import PleosConfigEntry
-from .data import vehicle_id
+from .data import finite_number, vehicle_id
 
 KEY_FIELDS = {
     vol.Required("client_id"): TextSelector(),
@@ -186,7 +187,7 @@ class PleosConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 # Options shown together in the form; entry options stay flat.
-OPTION_SECTIONS = {"polling": ("stale_minutes", "location", "reverse_geocode", "geocoder_url", "geocoder_key", "odometer_km_vehicles"),
+OPTION_SECTIONS = {"polling": ("stale_minutes", "charging_efficiency", "location", "reverse_geocode", "geocoder_url", "geocoder_key", "odometer_km_vehicles"),
                    "trips": ("trip_events",),
                    "storage": ("archive",),
                    "diagnostics": ("diagnostics_panel",)}
@@ -204,6 +205,24 @@ def odometer_selector(vehicles: Mapping[str, str]) -> SelectSelector:
     ))
 
 
+class CapacitySelector(ObjectSelector):
+    """One optional kWh field per vehicle, keyed by the account's stable car ID."""
+
+    def __init__(self, vehicles: Mapping[str, str]) -> None:
+        number = NumberSelector(NumberSelectorConfig(
+            min=0, max=1000, step="any", mode=NumberSelectorMode.BOX, unit_of_measurement="kWh",
+        ))
+        super().__init__(ObjectSelectorConfig(fields={
+            car_id: {"label": name, "selector": number} for car_id, name in sorted(vehicles.items())
+        }))
+
+    def __call__(self, data: Any) -> dict[str, float]:
+        if not isinstance(data, dict) or not all(finite_number(value) for value in data.values()):
+            raise vol.Invalid("Expected numeric battery capacities")
+        super().__call__(data)
+        return {key: value for key, value in data.items() if value > 0}
+
+
 class PleosOptionsFlow(config_entries.OptionsFlowWithReload):
     config_entry: PleosConfigEntry
 
@@ -214,6 +233,7 @@ class PleosOptionsFlow(config_entries.OptionsFlowWithReload):
         options: dict[str, Any] = DEFAULT_OPTIONS | dict(self.config_entry.options)
         # Retain saved selections when a car is temporarily missing or the entry is unloaded.
         vehicles = {car_id: car_id for car_id in options["odometer_km_vehicles"]}
+        vehicles.update({car_id: car_id for car_id in options["battery_capacity_kwh"]})
         for device in dr.async_entries_for_config_entry(dr.async_get(self.hass), self.config_entry.entry_id):
             for domain, car_id in device.identifiers:
                 if domain == DOMAIN and car_id != account_id(self.config_entry) + "_api":
@@ -222,14 +242,21 @@ class PleosOptionsFlow(config_entries.OptionsFlowWithReload):
         selectors = {"stale_minutes": minutes(10080), "location": BooleanSelector(), "reverse_geocode": BooleanSelector(),
                      "geocoder_url": TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
                      "geocoder_key": TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                     "charging_efficiency": NumberSelector(NumberSelectorConfig(
+                         min=1, max=100, step=1, mode=NumberSelectorMode.BOX, unit_of_measurement="%",
+                     )),
                      "trip_events": BooleanSelector(),
                      "archive": BooleanSelector(),
                      "diagnostics_panel": BooleanSelector(),
                      "odometer_km_vehicles": odometer_selector(vehicles)}
+        sections = OPTION_SECTIONS.copy()
+        if vehicles:
+            selectors["battery_capacity_kwh"] = CapacitySelector(vehicles)
+            sections["polling"] += ("battery_capacity_kwh",)
         return self.async_show_form(step_id="init", data_schema=vol.Schema({
             vol.Required(name): section(vol.Schema({
                 (vol.Optional if key in ("geocoder_url", "geocoder_key") else vol.Required)(
                     key, default=options[key]): selectors[key] for key in keys
             }), {"collapsed": False})
-            for name, keys in OPTION_SECTIONS.items()
+            for name, keys in sections.items()
         }))

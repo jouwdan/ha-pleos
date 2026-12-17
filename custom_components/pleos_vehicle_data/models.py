@@ -62,6 +62,7 @@ class Options(TypedDict):
     """Integration options after merging saved values with the defaults."""
 
     stale_minutes: float
+    charging_efficiency: float
     location: bool
     reverse_geocode: bool
     geocoder_url: str
@@ -70,6 +71,7 @@ class Options(TypedDict):
     diagnostics_panel: bool
     archive: bool
     odometer_km_vehicles: list[str]
+    battery_capacity_kwh: dict[str, float]
 
 
 type PleosConfigEntry = ConfigEntry[PleosCoordinator]

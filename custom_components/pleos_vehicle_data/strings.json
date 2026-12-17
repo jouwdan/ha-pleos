@@ -82,16 +82,20 @@
             "description": "Vehicle snapshots are requested every 15 minutes. More frequent requests do not make the car upload sooner. Valid last-reported values stay visible while the car is parked.",
             "data": {
               "stale_minutes": "Stale-data threshold",
+              "charging_efficiency": "Estimated charging efficiency",
               "location": "Enable location data and GPS tracking",
               "odometer_km_vehicles": "Correct odometer kilometres labelled as miles",
+              "battery_capacity_kwh": "EV battery capacity fallback",
               "reverse_geocode": "Reverse geocode vehicle location",
               "geocoder_url": "Reverse geocoding service URL",
               "geocoder_key": "Reverse geocoding API key / token"
             },
             "data_description": {
+              "charging_efficiency": "Percentage of charger input stored in the battery. Applies to new EV sessions on this account. Use 100% to ignore losses.",
               "stale_minutes": "Older readings are marked with data_stale; they do not become unavailable.",
               "location": "Queries the location endpoint and exposes its data. A map tracker is created only for valid WGS84 coordinates.",
               "odometer_km_vehicles": "Select only cars whose API odometer value is in kilometres but labelled miles. Home Assistant will then convert it to your preferred display unit. Leave empty for correctly reported units. This affects new readings only; existing history and statistics are not repaired. Clear the selection if Pleos fixes the underlying data.",
+              "battery_capacity_kwh": "Enter usable capacity in kWh for each EV that reports a charge level but no capacity. Leave blank or enter 0 to disable. A reported capacity always takes priority.",
               "reverse_geocode": "Send valid GPS coordinates to your chosen service to resolve an address. Requires location data and a Nominatim-compatible service URL. Off by default.",
               "geocoder_url": "Base URL or /reverse endpoint. Use a URL without login details, query parameters or fragments; redirects are not followed. No service is configured by default.",
               "geocoder_key": "Optional provider API key or access token. For compatible Nominatim-style services it is sent as the key parameter. The credential is sent only to the configured geocoding service and is redacted from diagnostics."
@@ -153,11 +157,32 @@
       "batteries_charge_batterycapacity": {
         "name": "Battery capacity"
       },
+      "estimated_charging_completion": {
+        "name": "Estimated charging completion"
+      },
       "batteries_charge_remaintime": {
         "name": "Charge time remaining"
       },
       "batteries_charge_stateofcharge": {
         "name": "Battery level"
+      },
+      "estimated_battery_charging_power": {
+        "name": "Estimated battery charging power"
+      },
+      "estimated_charger_input_power": {
+        "name": "Estimated charger input power"
+      },
+      "current_charging_session_energy": {
+        "name": "Current charging session energy"
+      },
+      "last_charging_session_energy": {
+        "name": "Last charging session energy"
+      },
+      "total_battery_energy_charged": {
+        "name": "Total battery energy charged"
+      },
+      "total_estimated_charging_input": {
+        "name": "Total estimated charging input"
       },
       "batteries_charge_status": {
         "name": "Charging status",
@@ -655,6 +680,15 @@
       "vehicle_information": {
         "name": "Vehicle information"
       },
+      "remaining_battery_energy": {
+        "name": "Remaining battery energy"
+      },
+      "energy_to_ac_charge_limit": {
+        "name": "Energy to AC charge limit"
+      },
+      "energy_to_dc_charge_limit": {
+        "name": "Energy to DC charge limit"
+      },
       "estimated_ev_consumption": {
         "name": "Estimated EV consumption"
       },
@@ -678,6 +712,9 @@
       }
     },
     "binary_sensor": {
+      "door_lock": {
+        "name": "Door lock"
+      },
       "legacy_reading": {
         "name": "Legacy reading ({field})"
       },

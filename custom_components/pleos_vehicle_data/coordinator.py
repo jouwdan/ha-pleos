@@ -13,12 +13,13 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .account import account_id, vehicle_ids
 from pleos_client import ApiError, AuthError, PleosClient
 from .archive import ResponseArchive
+from .charging import ChargingSessions
 from .capabilities import capabilities
 from .const import (BRANDS, DEFAULT_OPTIONS, DOMAIN, ENDPOINTS, ENDPOINT_NAMES, SNAPSHOT_ENDPOINTS,
                     SNAPSHOT_POLL_MINUTES, TRIP_ENDPOINTS, TRIP_POLL_MINUTES)
 from .data import (Rejections, finite_number, identifier, location, new_trips, readings, reported_age, trip_readings,
                    trip_summary, vehicle_id)
-from .economy import EVEconomy
+from .economy import EVEconomy, battery_energy
 from .ranges import RANGE_PREFIX, TYRE_PREFIX, RangeCache
 from .geocode import ReverseGeocoder
 from .statistics import TripStatistics
@@ -55,6 +56,7 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self.new_trips: list[tuple[str, str, Trip]] = []  # [(car_id, endpoint, trip)] found in the running poll.
         self.statistics = TripStatistics(hass, entry.entry_id)
         self.fetched_trips: list[tuple[str, str, object]] = []  # [(car_id, endpoint, data)] returned in the running poll.
+        self.charging = ChargingSessions(hass, entry.entry_id)
         self.ranges = RangeCache(hass, entry.entry_id)
         self.economy = EVEconomy(hass, entry.entry_id)
         self.geocoder = ReverseGeocoder(
@@ -149,6 +151,7 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
             await self.trips.save_window()
             await self._queue_trip_events()
             await self._update_statistics(result)
+            await self.charging.apply(result["cars"], self.options["stale_minutes"], self.options["charging_efficiency"])
             if result["status"] != "rate_limited":
                 for car_id, car in trip_cache.items():
                     self.trips.remember(car_id, now, car)
@@ -205,6 +208,7 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 self._apply_snapshot(car_id, car, endpoint, data, source)
         if self.options["location"] and self.options["reverse_geocode"]:
             await self.geocoder.apply(car)
+        self._add_door_lock(car)
         self._retain_measurements(car_id, car)
         if alternate := car["readings"].get("powertrains_batteries_main_remainratio"):
             alternate.pop("entity_category", None)
@@ -212,6 +216,27 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
             if primary and reported_age(primary.get("attributes", {}).get("reported_at", car["sources"].get("batteries"))) is not None:
                 alternate["entity_category"] = "diagnostic"
         return car
+
+    @staticmethod
+    def _add_door_lock(car: VehicleState) -> None:
+        """Only a single status snapshot can confirm all four side doors locked."""
+        readings = car["readings"]
+        doors = {
+            f"{position}_{side}": readings.get(f"status_doors_row{row}_{side}", {}).get("value")
+            for row, position in ((1, "front"), (2, "rear")) for side in ("left", "right")
+        }
+        if not any(doors.values()):
+            return
+        unconfirmed = [door for door, state in doors.items() if state != "locked"]
+        # Home Assistant lock binary sensors are on when unlocked. Closed alone is ambiguous.
+        value = None
+        if "open" in doors.values():
+            value = "ON"
+        elif not unconfirmed:
+            value = "OFF"
+        readings["door_lock"] = {"name": "Door lock", "source": "status", "domain": "binary_sensor",
+                                 "device_class": "lock", "value": value,
+                                 "attributes": {"doors_not_confirmed_locked": unconfirmed}}
 
     def _retain_measurements(self, car_id: str, car: VehicleState) -> None:
         previous = self.data["cars"].get(car_id) if self.data else None
@@ -344,6 +369,20 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 changed |= self.statistics.add(car_id, endpoint, trip, name)
         await self.statistics.flush(changed)
 
+    def _charging_completion(self, current: dict[str, Reading], stamp: str | None) -> Reading:
+        """Anchor the estimate to the battery report, never the time of polling."""
+        result: Reading = {"name": "Estimated charging completion", "source": "batteries", "domain": "sensor",
+                           "device_class": "timestamp", "value": None, "attributes": {"estimated": True}}
+        minutes = current["batteries_charge_remaintime"]["value"]
+        age = reported_age(stamp)
+        if (stamp and age is not None and finite_number(minutes) and minutes > 0
+                and age < min(minutes, self.options["stale_minutes"]) * 60
+                and current.get("batteries_charge_charging", {}).get("value") == "ON"
+                and current.get("batteries_charge_status", {}).get("value") in
+                ("charging", "fast_charging", "wireless_charging")):
+            result["value"] = (datetime.fromisoformat(stamp) + timedelta(minutes=minutes)).isoformat()
+        return result
+
     def _apply_snapshot(
         self, car_id: str, car: VehicleState, endpoint: str, data: object, source: Reading,
     ) -> None:
@@ -352,18 +391,32 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
         car["sources"][endpoint] = stamp
         rejections = Rejections(endpoint)
         current = readings(endpoint, data, car["vehicle"].get("type"), rejections)
+        if (endpoint == "batteries" and car["vehicle"].get("type") == "EV"
+                and "batteries_charge_stateofcharge" in current
+                and isinstance(data, dict) and isinstance(charge := data.get("charge"), dict)
+                and charge.get("batteryCapacity") is None):
+            capacity = self.options["battery_capacity_kwh"].get(car_id)
+            if finite_number(capacity) and 0 < capacity <= 1000:
+                current["batteries_charge_batterycapacity"] = {
+                    "name": "Battery capacity", "domain": "sensor", "device_class": "energy_storage",
+                    "unit_of_measurement": "kWh", "value": capacity, "attributes": {"capacity_source": "configured"},
+                }
         odometer = current.get("driving_odometer")
         if (odometer and car_id in self.options["odometer_km_vehicles"]
                 and odometer["unit_of_measurement"] == "mi"):
             # Correct a confirmed API unit-label error without changing the raw response.
             odometer["unit_of_measurement"] = "km"
             odometer.setdefault("attributes", {})["api_unit_of_measurement"] = "mi"
+        if endpoint == "batteries" and car["vehicle"].get("type") == "EV":
+            current.update(battery_energy(current))
         source["field_issues"] = rejections.field_issues
         source["attributes"] |= rejections.attributes()
         car["readings"].update({key: value | {"source": endpoint} for key, value in current.items()})
         source["value"] = "available" if current else "no_data"
         if endpoint == "locations":
             car["location"] = location(data)
+        if endpoint == "batteries" and "batteries_charge_remaintime" in current:
+            car["readings"]["estimated_charging_completion"] = self._charging_completion(current, stamp)
         age = reported_age(stamp)
         if age is None:
             return

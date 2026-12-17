@@ -13,6 +13,7 @@ from homeassistant.util.unit_conversion import DistanceConverter
 from .const import DOMAIN
 from .data import finite_number, reported_age
 from .models import Reading, VehicleState
+from .names import ENTITY_NAMES
 
 LOGGER = logging.getLogger(__name__)
 ECONOMY_KEY = "estimated_ev_consumption"
@@ -21,6 +22,33 @@ MIN_SOC_DROP = 5
 MAX_GAP_SECONDS = 24 * 60 * 60
 type UsageKey = Literal["distance_km", "energy_used_kwh", "state_of_charge_drop"]
 USAGE_FIELDS: tuple[UsageKey, ...] = ("distance_km", "energy_used_kwh", "state_of_charge_drop")
+
+
+def battery_energy(current: dict[str, Reading]) -> dict[str, Reading]:
+    """Estimate battery-side energy from one normalized snapshot before retention."""
+    capacity = current.get("batteries_charge_batterycapacity", {})
+    kwh = capacity.get("value")
+    level = current.get("batteries_charge_stateofcharge", {}).get("value")
+    if not finite_number(kwh) or not 0 < kwh <= 1000 or not finite_number(level):
+        return {}
+
+    attrs = {"estimated": True, "battery_capacity_kwh": kwh, "state_of_charge": level,
+             "capacity_source": capacity.get("attributes", {}).get("capacity_source", "reported")}
+
+    def estimate(key: str, percent: float) -> Reading:
+        return {"name": ENTITY_NAMES["sensor"][key], "domain": "sensor", "device_class": "energy_storage",
+                "unit_of_measurement": "kWh", "state_class": "measurement",
+                "value": round(kwh * percent / 100, 2), "attributes": attrs.copy()}
+
+    remaining = "remaining_battery_energy"
+    result = {remaining: estimate(remaining, level)}
+    for mode, field in (("ac", "standard"), ("dc", "quick")):
+        target = current.get("batteries_charge_targetstateofcharge_" + field, {}).get("value")
+        if finite_number(target):
+            key = f"energy_to_{mode}_charge_limit"
+            result[key] = estimate(key, max(0, target - level))
+            result[key]["attributes"]["charge_limit"] = target
+    return result
 
 
 class Reported(TypedDict):

@@ -37,6 +37,8 @@ class EconomyTests(HomeAssistantTestCase):
         self.battery = {"timestamp": self.at(minutes), "charge": {
             "stateOfCharge": soc, "batteryCapacity": capacity, "plugin": "disconnected",
             "charging": False, "status": "notCharging", **(charge or {})}}
+        if capacity is ...:
+            del self.battery["charge"]["batteryCapacity"]
         self.driving = {"timestamp": self.at(minutes if driving_minutes is None else driving_minutes),
                         "odometer": {"value": km, "unit": unit}}
         def serve(path):
@@ -84,6 +86,36 @@ class EconomyTests(HomeAssistantTestCase):
             self.assertNotIn(CAPACITY, readings("batteries", {"charge": {"batteryCapacity": value}}, "EV"))
         self.assertNotIn(CAPACITY, readings("batteries", {"charge": {"batteryCapacity": 71.2, "unit": "kWh"}}, "EV"))
 
+    async def test_configured_capacity_supports_consumption_until_pleos_reports_capacity(self):
+        self.coordinator.options["battery_capacity_kwh"] = {CAR_ID: 64.8}
+        await self.poll(capacity=None)
+        sensor = await self.register_sensor(CAPACITY)
+        self.assertEqual(sensor.native_value, 64.8)
+        self.assertEqual(sensor.extra_state_attributes["capacity_source"], "configured")
+        readings = self.coordinator.data["cars"][CAR_ID]["readings"]
+        self.assertEqual(readings["remaining_battery_energy"]["value"], 51.84)
+        self.assertEqual(readings["remaining_battery_energy"]["attributes"]["capacity_source"], "configured")
+        report = readings["vehicle_capabilities"]["attributes"]
+        self.assertEqual(report["capabilities"]["Battery charging"]["Battery capacity"], "configured")
+        self.assertEqual(report["configured_inputs"]["Battery charging: Battery capacity"], "null")
+        self.assertIsNone(self.battery["charge"]["batteryCapacity"])
+        estimate = await self.poll(km=1050, soc=70, minutes=25, capacity=...)
+        self.assertNotIn("batteryCapacity", self.battery["charge"])
+        self.assertAlmostEqual(estimate["value"], 12.96)
+        self.assertEqual(estimate["attributes"]["battery_capacity_kwh"], 64.8)
+        await self.poll(km=1060, soc=68, minutes=20)
+        self.assertEqual(sensor.native_value, 71.2)
+        self.assertNotIn("capacity_source", sensor.extra_state_attributes)
+
+    async def test_fallback_only_fills_missing_capacity_on_selected_ev_with_charge_level(self):
+        other = CAR | {"vin": "SYNTHETIC-OTHER"}
+        self.coordinator.options["battery_capacity_kwh"] = {CAR_ID: 64.8}
+        await self.poll(capacity=None, cars=[CAR, other])
+        self.assertNotIn(CAPACITY, self.coordinator.data["cars"][vehicle_id("kia", other["vin"])]["readings"])
+        for inputs in ({"soc": None}, {"capacity": "invalid"}, {"cars": [CAR | {"type": "HEV"}]}):
+            await self.poll(**({"capacity": None} | inputs))
+            self.assertNotIn(CAPACITY, self.coordinator.data["cars"][CAR_ID]["readings"])
+
     async def test_accumulates_distance_and_soc_instead_of_averaging_poll_ratios(self):
         self.assertIsNone((await self.poll())["value"])
         self.assertIsNone((await self.poll(km=1005, soc=79, minutes=50))["value"])
@@ -94,6 +126,32 @@ class EconomyTests(HomeAssistantTestCase):
         self.assertEqual(reading["attributes"]["energy_used_kwh"], 7.12)
         self.assertTrue(reading["attributes"]["estimated"])
         self.assertEqual(reading["attributes"]["window_started_at"], self.at(55))
+
+    async def test_battery_energy_uses_current_ev_snapshot_and_independent_limits(self):
+        targets = {"targetStateOfCharge": {"standard": 80, "quick": 100}}
+        await self.poll(soc=67, capacity=233280, charge=targets)
+        remaining = await self.register_sensor("remaining_battery_energy")
+        ac = await self.register_sensor("energy_to_ac_charge_limit")
+        dc = await self.register_sensor("energy_to_dc_charge_limit")
+        self.assertEqual([s.native_value for s in (remaining, ac, dc)], [43.42, 8.42, 21.38])
+        for sensor in (remaining, ac, dc):
+            self.assertEqual((sensor.native_unit_of_measurement, sensor.device_class, sensor.state_class),
+                             ("kWh", "energy_storage", "measurement"))
+            self.assertTrue(sensor.extra_state_attributes["estimated"])
+            self.assertEqual(sensor.extra_state_attributes["capacity_source"], "reported")
+        self.assertEqual(ac.extra_state_attributes["charge_limit"], 80)
+        self.assertEqual(dc.extra_state_attributes["charge_limit"], 100)
+        self.assertNotIn("charge_limit", remaining.extra_state_attributes)
+        await self.poll(soc=90, capacity=233280, charge={"targetStateOfCharge": {"standard": 80, "quick": 101}})
+        self.assertEqual(ac.native_value, 0)
+        self.assertIsNone(dc.native_value)
+        await self.poll(soc=0, capacity=233280)
+        self.assertEqual(remaining.native_value, 0)
+        self.assertIsNone(ac.native_value)
+        for inputs in ({"soc": None}, {"soc": 101}, {"capacity": None}, {"capacity": 0},
+                       {"capacity": 3600001}, {"cars": [CAR | {"type": "PHEV"}]}):
+            await self.poll(charge=targets, **inputs)
+            self.assertTrue(all(s.native_value is None for s in (remaining, ac, dc)))
 
     async def test_needs_both_distance_and_soc_thresholds(self):
         await self.poll()
