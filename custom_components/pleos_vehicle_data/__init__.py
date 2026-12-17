@@ -15,6 +15,7 @@ from .const import DOMAIN
 from .coordinator import PleosCoordinator
 from .economy import economy_store
 from .models import PleosConfigEntry
+from .panel import async_setup_panel
 from .ranges import range_store
 from .services import async_setup_services
 from .statistics import TripStatistics
@@ -51,6 +52,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PleosConfigEntry) -> boo
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await async_setup_panel(hass, entry)
     return True
 
 

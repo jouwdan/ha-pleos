@@ -2,6 +2,7 @@
   "domain": "pleos_vehicle_data",
   "name": "Pleos Vehicle Data",
   "after_dependencies": [
+    "frontend",
     "recorder"
   ],
   "codeowners": [

@@ -39,6 +39,14 @@ Check `endpoint_status` for stale snapshots or invalid timestamps. A field can b
 
 This describes observations from the latest poll. Missing data alone cannot establish which features the vehicle supports. No extra requests are made. The report contains labels and statuses only and is included in the existing vehicle and entry diagnostics under `readings.vehicle_capabilities`. The rest of the diagnostics download can contain additional data. The detailed report is excluded from recorder history.
 
+### Pleos Diagnostics panel
+
+In **Settings → Devices & services → Pleos Vehicle Data → Configure → Diagnostics**, enable **Show Pleos Diagnostics in the sidebar** and save. Administrators can then open **Pleos Diagnostics** at `/pleos-diagnostics`. This optional panel uses Home Assistant's frontend and the Vehicle capabilities sensors. It needs no dashboard edits, external resources or additional Pleos requests.
+
+Choose a vehicle, search by endpoint or field, and filter by status. Select an endpoint heading to collapse or expand it. The summary always covers the entire report. The search and status filters apply to the rows below it. Green indicates accepted data, blue a configured input, yellow missing or empty data, orange a stale endpoint, red an error or invalid input, and grey disabled or suppressed data. For configured inputs the original field status appears beneath the label.
+
+The panel lists vehicles from all Pleos accounts. Keep their Vehicle capabilities sensors enabled. Disable the sidebar option on every account to remove the panel. Existing dashboards and sensors are unaffected.
+
 ## Supported entities and defaults
 
 New entities are limited to the documented snapshot and trip fields listed below, plus numbered range readings when the API returns more than one range of the same kind. Their names use translation keys. Existing entities from undocumented fields retain their IDs and user settings, with a translated legacy label when no custom name is set; new undocumented fields remain available in diagnostics and optional raw archives without creating entities automatically.

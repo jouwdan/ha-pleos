@@ -107,6 +107,15 @@
             },
             "description": "Trip data is requested every 60 minutes because Pleos publishes completed trips with a delay. Trip readings are kept between queries."
           },
+          "diagnostics": {
+            "name": "Diagnostics",
+            "data": {
+              "diagnostics_panel": "Show Pleos Diagnostics in the sidebar"
+            },
+            "data_description": {
+              "diagnostics_panel": "Administrators can inspect field availability for all Pleos accounts. Disable this option on every account to remove the panel."
+            }
+          },
           "storage": {
             "name": "Storage",
             "data": {

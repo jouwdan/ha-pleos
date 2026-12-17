@@ -67,6 +67,7 @@ class Options(TypedDict):
     geocoder_url: str
     geocoder_key: str
     trip_events: bool
+    diagnostics_panel: bool
     archive: bool
     odometer_km_vehicles: list[str]
 
