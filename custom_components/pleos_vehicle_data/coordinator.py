@@ -17,7 +17,7 @@ from .const import (BRANDS, DEFAULT_OPTIONS, DOMAIN, ENDPOINTS, ENDPOINT_NAMES, 
                     SNAPSHOT_POLL_MINUTES, TRIP_ENDPOINTS, TRIP_POLL_MINUTES)
 from .data import (Rejections, finite_number, identifier, location, new_trips, readings, reported_age, trip_readings,
                    trip_summary, vehicle_id)
-from .economy import EVEconomy
+from .economy import EVEconomy, battery_energy
 from .ranges import RANGE_PREFIX, TYRE_PREFIX, RangeCache
 from .geocode import ReverseGeocoder
 from .statistics import TripStatistics
@@ -354,6 +354,8 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
             # Correct a confirmed API unit-label error without changing the raw response.
             odometer["unit_of_measurement"] = "km"
             odometer.setdefault("attributes", {})["api_unit_of_measurement"] = "mi"
+        if endpoint == "batteries" and car["vehicle"].get("type") == "EV":
+            current.update(battery_energy(current))
         source["attributes"] |= rejections.attributes()
         car["readings"].update({key: value | {"source": endpoint} for key, value in current.items()})
         source["value"] = "available" if current else "no_data"
