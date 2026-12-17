@@ -666,6 +666,9 @@
       }
     },
     "binary_sensor": {
+      "door_lock": {
+        "name": "Door lock"
+      },
       "legacy_reading": {
         "name": "Legacy reading ({field})"
       },

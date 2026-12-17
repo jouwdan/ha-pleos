@@ -32,7 +32,7 @@ SNAPSHOTS = {
     "driving": {"ignition": {"status": "off", "ignitionDetails": [{"type": kind, "status": "off"}
                                                                   for kind in ("ign1", "ign3", "acc")]},
                 "sleepMode": "on", "odometer": {"value": 1000, "unit": "km"}, "transmission": {"parkingPosition": True}},
-    "status": {"doors": [{"left": "closed", "right": "closed"}] * 2, "hood": "closed", "trunk": "closed",
+    "status": {"doors": [{"left": "locked", "right": "locked"}] * 2, "hood": "closed", "trunk": "closed",
                "sunroof": "closed", "tire": [{"left": 36, "right": 36, "unit": "psi"}] * 2, "warnings": ["a"],
                "climateControl": {"mode": "auto", "status": "on", "speed": 3, "temperature": {"value": 21, "unit": "C"}},
                "windshield": {"defrost": "off"}, "steeringWheelHeat": "off",
@@ -93,7 +93,8 @@ class TranslationFileTests(unittest.TestCase):
                 self.assertIn(key, ENTITY_NAMES[reading["domain"]], "documented field without a translation")
                 self.assertEqual(ENTITY_NAMES[reading["domain"]][key], reading["name"])
         # Every translation (apart from coordinator-built entities) is produced by some documented field.
-        coordinator_built = {"connection", "last_successful_poll", "archive", "vehicle_information", "trip", "estimated_ev_consumption", "location_address"} | {
+        coordinator_built = {"connection", "last_successful_poll", "archive", "vehicle_information", "trip", "estimated_ev_consumption",
+                             "door_lock", "location_address"} | {
             key for key in translated if key.endswith(("_api", "_reported_at", "_data_age"))}
         self.assertEqual(translated - set(produced) - coordinator_built - {"location"} - set(NUMBERED_RANGE_NAMES), set())
 
