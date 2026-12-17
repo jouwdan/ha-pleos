@@ -95,7 +95,8 @@ class TranslationFileTests(unittest.TestCase):
         # Every translation (apart from coordinator-built entities) is produced by some documented field.
         coordinator_built = {"connection", "last_successful_poll", "archive", "vehicle_information", "trip", "estimated_ev_consumption", "location_address"} | {
             key for key in translated if key.endswith(("_api", "_reported_at", "_data_age"))}
-        self.assertEqual(translated - set(produced) - coordinator_built - {"location"} - set(NUMBERED_RANGE_NAMES), set())
+        self.assertEqual(translated - set(produced) - coordinator_built
+                         - {"location", "estimated_charging_completion"} - set(NUMBERED_RANGE_NAMES), set())
 
     def test_supported_numbered_ranges_use_a_translated_slot_name(self):
         for platform, key, expected in (

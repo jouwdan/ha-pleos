@@ -340,6 +340,20 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 changed |= self.statistics.add(car_id, endpoint, trip, name)
         await self.statistics.flush(changed)
 
+    def _charging_completion(self, current: dict[str, Reading], stamp: str | None) -> Reading:
+        """Anchor the estimate to the battery report, never the time of polling."""
+        result: Reading = {"name": "Estimated charging completion", "source": "batteries", "domain": "sensor",
+                           "device_class": "timestamp", "value": None, "attributes": {"estimated": True}}
+        minutes = current["batteries_charge_remaintime"]["value"]
+        age = reported_age(stamp)
+        if (stamp and age is not None and finite_number(minutes) and minutes > 0
+                and age < min(minutes, self.options["stale_minutes"]) * 60
+                and current.get("batteries_charge_charging", {}).get("value") == "ON"
+                and current.get("batteries_charge_status", {}).get("value") in
+                ("charging", "fast_charging", "wireless_charging")):
+            result["value"] = (datetime.fromisoformat(stamp) + timedelta(minutes=minutes)).isoformat()
+        return result
+
     def _apply_snapshot(
         self, car_id: str, car: VehicleState, endpoint: str, data: object, source: Reading,
     ) -> None:
@@ -359,6 +373,8 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
         source["value"] = "available" if current else "no_data"
         if endpoint == "locations":
             car["location"] = location(data)
+        if endpoint == "batteries" and "batteries_charge_remaintime" in current:
+            car["readings"]["estimated_charging_completion"] = self._charging_completion(current, stamp)
         age = reported_age(stamp)
         if age is None:
             return

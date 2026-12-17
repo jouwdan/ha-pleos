@@ -64,6 +64,8 @@ These remain read-only entities. The API does not support operating locks, windo
 
 **Charge time remaining** is unknown while the same battery report says the plug is disconnected, because Pleos keeps sending the last estimate after unplugging. The reported minutes stay available in its `raw_value` attribute. Without a valid plug state the estimate is shown as reported.
 
+**Estimated charging completion** adds the remaining minutes to the vehicle's battery report timestamp. Home Assistant displays the result in local time. Repeated polls of the same report keep the same finish time. The sensor requires a positive duration, an active charging flag and a matching charging, fast charging or wireless charging status. It stays unknown when the car is waiting for a scheduled charge, disconnected or sending conflicting data. It clears when the estimate passes or the report reaches the stale-data threshold, whichever comes first. Use the charging state to confirm that charging actually stopped.
+
 Pure EVs do not get **Low fuel warning** or **Engine oil warning** entities. Hybrid, combustion and unknown vehicle types keep them; **Brake fluid warning** remains relevant to EVs. The **Warnings** sensor and raw API diagnostics always preserve the complete reported warning list, including unexpected codes. **Key battery warning** displays Low when reported and Normal when absent from a valid list; missing or invalid warning data is unknown, and a failed status request makes current warning entities unavailable.
 
 ## Optional address sensor
