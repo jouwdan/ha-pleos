@@ -92,6 +92,12 @@ class EconomyTests(HomeAssistantTestCase):
         sensor = await self.register_sensor(CAPACITY)
         self.assertEqual(sensor.native_value, 64.8)
         self.assertEqual(sensor.extra_state_attributes["capacity_source"], "configured")
+        readings = self.coordinator.data["cars"][CAR_ID]["readings"]
+        self.assertEqual(readings["remaining_battery_energy"]["value"], 51.84)
+        self.assertEqual(readings["remaining_battery_energy"]["attributes"]["capacity_source"], "configured")
+        report = readings["vehicle_capabilities"]["attributes"]
+        self.assertEqual(report["capabilities"]["Battery charging"]["Battery capacity"], "configured")
+        self.assertEqual(report["configured_inputs"]["Battery charging: Battery capacity"], "null")
         self.assertIsNone(self.battery["charge"]["batteryCapacity"])
         estimate = await self.poll(km=1050, soc=70, minutes=25, capacity=...)
         self.assertNotIn("batteryCapacity", self.battery["charge"])
