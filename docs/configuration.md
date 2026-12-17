@@ -32,7 +32,7 @@ These checks compare individual known vehicles; they cannot prove account identi
 
 ## Options
 
-All settings are in one place: **Settings → Devices & services → Pleos Vehicle Data → Configure** on an account entry. The dialog has three sections, **Freshness and privacy**, **Trips** and **Storage**. Changes reload the integration. Everything not listed here works without configuration, including the **Trip** event entity and the trip statistics.
+All settings are in one place: **Settings → Devices & services → Pleos Vehicle Data → Configure** on an account entry. The dialog has four sections, **Freshness and privacy**, **Trips**, **Storage** and **Diagnostics**. Changes reload the integration. Everything not listed here works without configuration, including the **Trip** event entity and the trip statistics.
 
 | Section | Option | Default | Range | Effect |
 | --- | --- | --- | --- | --- |
@@ -45,6 +45,7 @@ All settings are in one place: **Settings → Devices & services → Pleos Vehic
 | Freshness and privacy | **EV battery capacity fallback** | Off | Per EV | Enter usable battery capacity in kWh when Pleos omits it or returns null. Leave blank or set to 0 to disable. |
 | Freshness and privacy | **Correct odometer kilometres labelled as miles** | No cars selected | Per car | Treats a selected car's snapshot odometer value as kilometres when the API labels it miles. Use only for a confirmed unit-label error; see [Units](entities.md#units). |
 | Trips | **Fire an event for each new trip** | Off | | Fires `pleos_vehicle_data_trip` with every sample; see [Trip events](trips.md#trip-events). The **Trip** event entity works regardless of this option. |
+| Diagnostics | **Show Pleos Diagnostics in the sidebar** | Off | | Shows the [administrator panel](entities.md#pleos-diagnostics-panel) for all accounts while at least one loaded account has this enabled. |
 | Storage | **Archive raw vehicle data** | Off | | Keeps raw responses in compressed files; see [Response archive](trips.md#response-archive). |
 
 Reverse-geocoding providers have their own usage, caching and attribution terms. The integration keeps at most 256 successful results in memory, expires them after 48 hours and removes expired entries on the next geocoding poll. The Address sensor exposes provider attribution when the API returns it. Check the terms of the service you configure.

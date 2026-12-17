@@ -93,6 +93,8 @@ class TranslationFileTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertIn(key, ENTITY_NAMES[reading["domain"]], "documented field without a translation")
                 self.assertEqual(ENTITY_NAMES[reading["domain"]][key], reading["name"])
+        self.assertIn("vehicle_capabilities", ENTITY_NAMES["sensor"])
+        translated.remove("vehicle_capabilities")
         # Every translation (apart from coordinator-built entities) is produced by some documented field.
         coordinator_built = {"connection", "last_successful_poll", "archive", "vehicle_information", "trip", "estimated_ev_consumption",
                              "remaining_battery_energy", "energy_to_ac_charge_limit", "energy_to_dc_charge_limit",

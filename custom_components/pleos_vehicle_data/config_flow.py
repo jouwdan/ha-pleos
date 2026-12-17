@@ -189,7 +189,8 @@ class PleosConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 # Options shown together in the form; entry options stay flat.
 OPTION_SECTIONS = {"polling": ("stale_minutes", "charging_efficiency", "location", "reverse_geocode", "geocoder_url", "geocoder_key", "odometer_km_vehicles"),
                    "trips": ("trip_events",),
-                   "storage": ("archive",)}
+                   "storage": ("archive",),
+                   "diagnostics": ("diagnostics_panel",)}
 
 
 def minutes(maximum: float) -> NumberSelector:
@@ -246,6 +247,7 @@ class PleosOptionsFlow(config_entries.OptionsFlowWithReload):
                      )),
                      "trip_events": BooleanSelector(),
                      "archive": BooleanSelector(),
+                     "diagnostics_panel": BooleanSelector(),
                      "odometer_km_vehicles": odometer_selector(vehicles)}
         sections = OPTION_SECTIONS.copy()
         if vehicles:

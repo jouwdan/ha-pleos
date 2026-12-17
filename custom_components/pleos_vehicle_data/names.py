@@ -34,6 +34,7 @@ def _sensor_names() -> dict[str, str]:
     names["energy_to_ac_charge_limit"] = "Energy to AC charge limit"
     names["energy_to_dc_charge_limit"] = "Energy to DC charge limit"
     names["estimated_ev_consumption"] = "Estimated EV consumption"
+    names["vehicle_capabilities"] = "Vehicle capabilities"
     names["vehicle_information"] = "Vehicle information"
     names["location_address"] = "Address"
     for endpoint in ENDPOINTS:

@@ -21,6 +21,40 @@ Each account entry creates an **API device** (for example *Kia API* or *Kia 2 AP
 
 **Last successful poll** advances only when the vehicle list and all endpoints requested in that poll finish without errors. Disabled endpoints, trip data reused between scheduled trip polls, and an API `no_data` result do not count as failures. Authentication, connection, rate-limit and individual endpoint errors leave the timestamp unchanged. It remains visible during failures and starts unknown after setup/reload until a poll succeeds. Check each car's **last reported** and **data age** sensors for the age of the actual vehicle readings; a successful poll can return old data.
 
+## Vehicle capabilities
+
+Open **Settings → Devices & services → Pleos Vehicle Data → Devices → your vehicle → Diagnostic → Vehicle capabilities**. The sensor counts documented fields with a `reported` status in the latest responses. Its `capabilities` attribute groups field names by endpoint. Trip fields describe the final sample of the most recent trip for that endpoint, including results reused between trip polls. The warnings list counts once. Derived estimates and duplicate numbered ranges do not increase the count.
+
+| Field status | Meaning |
+| --- | --- |
+| `reported` | Pleos supplied a value the integration accepted, including zero or false. |
+| `configured` | A configured value fills the gap. Check `configured_inputs` for the original field status. |
+| `missing` | The endpoint supplied other readings but this field was absent. |
+| `null` or `invalid` | Pleos explicitly supplied an empty value or marked it invalid. |
+| `rejected` | The parser rejected the field. Check the corresponding API diagnostic sensor for example reasons. |
+| `suppressed` | The integration intentionally hides the value, for example a charge duration after unplugging. |
+| `no_data`, `disabled` or `error` | The endpoint had no usable readings, was disabled or failed. |
+
+Check `endpoint_status` for stale snapshots or invalid timestamps. A field can be reported even when the snapshot is old. The `retained_fields` list identifies readings kept from earlier reports. They do not count as newly reported.
+
+This describes observations from the latest poll. Missing data alone cannot establish which features the vehicle supports. No extra requests are made. The report contains labels, statuses, counts and warning report time and is included in the existing vehicle and entry diagnostics under `readings.vehicle_capabilities`. The rest of the diagnostics download can contain additional data. The detailed report is excluded from recorder history.
+
+### Vehicle warnings
+
+The `vehicle_warnings` attribute lists each applicable warning as `active`, `inactive` or `unknown`. Active means the latest valid vehicle status list included the warning. Inactive means the list omitted it. Missing or malformed lists and invalid timestamps give unknown states. Check `warnings_reported_at` and the Vehicle status entry in `endpoint_status` for freshness. A stale report describes a previous observation.
+
+The general tyre warning and each wheel warning come from this list independently of the numerical pressures. An inactive warning cannot confirm correct inflation. The list counts once toward field availability. Additional codes without a matching warning sensor contribute to `unmapped_warning_count` without publishing their contents.
+
+### Pleos Diagnostics panel
+
+In **Settings → Devices & services → Pleos Vehicle Data → Configure → Diagnostics**, enable **Show Pleos Diagnostics in the sidebar** and save. Administrators can then open **Pleos Diagnostics** at `/pleos-diagnostics`. This optional panel uses Home Assistant's frontend and the Vehicle capabilities sensors. It needs no dashboard edits, external resources or additional Pleos requests.
+
+Check **Vehicle Warnings** beneath the totals to see active warnings first, the local report time and freshness. Search for a wheel or warning name to narrow the list. The field status filter affects only **Field availability**, so it cannot hide an active warning.
+
+Choose a vehicle, search by endpoint or field, and filter by status. Select an endpoint heading to collapse or expand it. The summary always covers the entire report. The search and status filters apply to the rows below it. Green indicates accepted data, blue a configured input, yellow missing or empty data, orange a stale endpoint, red an error or invalid input, and grey disabled or suppressed data. For configured inputs the original field status appears beneath the label.
+
+The panel lists vehicles from all Pleos accounts. Keep their Vehicle capabilities sensors enabled. Disable the sidebar option on every account to remove the panel. Existing dashboards and sensors are unaffected.
+
 ## Supported entities and defaults
 
 New entities are limited to the documented snapshot and trip fields listed below, plus numbered range readings when the API returns more than one range of the same kind. Their names use translation keys. Existing entities from undocumented fields retain their IDs and user settings, with a translated legacy label when no custom name is set; new undocumented fields remain available in diagnostics and optional raw archives without creating entities automatically.

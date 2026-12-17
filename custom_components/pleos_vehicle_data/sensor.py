@@ -51,7 +51,8 @@ async def async_setup_entry(
 class ReadingSensor(VehicleEntity, SensorEntity):
     platform_domain = "sensor"
     # Complete trip arrays are available now, without copying them into recorder history.
-    _unrecorded_attributes = frozenset({"data", "vin", "rejected_examples"})
+    _unrecorded_attributes = frozenset({"data", "vin", "rejected_examples", "capabilities", "endpoint_status", "configured_inputs", "retained_fields",
+                                         "vehicle_warnings", "warnings_reported_at", "unmapped_warning_count"})
 
     def __init__(self, coordinator: PleosCoordinator, car_id: str, key: str, spec: Reading) -> None:
         super().__init__(coordinator, car_id, key, spec)

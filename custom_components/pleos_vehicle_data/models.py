@@ -31,6 +31,7 @@ class Reading(ReadingMetadata, total=False):
     source: str
     historical: bool
     attributes: dict[str, Any]
+    field_issues: dict[str, str]
 
 
 class LocationPoint(TypedDict):
@@ -67,6 +68,7 @@ class Options(TypedDict):
     geocoder_url: str
     geocoder_key: str
     trip_events: bool
+    diagnostics_panel: bool
     archive: bool
     odometer_km_vehicles: list[str]
     battery_capacity_kwh: dict[str, float]
