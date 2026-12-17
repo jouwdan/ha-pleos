@@ -146,6 +146,9 @@
       "batteries_charge_batterycapacity": {
         "name": "Battery capacity"
       },
+      "estimated_charging_completion": {
+        "name": "Estimated charging completion"
+      },
       "batteries_charge_remaintime": {
         "name": "Charge time remaining"
       },

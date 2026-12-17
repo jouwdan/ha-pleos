@@ -97,7 +97,7 @@ class TranslationFileTests(unittest.TestCase):
                              "remaining_battery_energy", "energy_to_ac_charge_limit", "energy_to_dc_charge_limit",
                              "location_address"} | {
             key for key in translated if key.endswith(("_api", "_reported_at", "_data_age"))}
-        coordinator_built.add("door_lock")
+        coordinator_built.update({"door_lock", "estimated_charging_completion"})
         self.assertEqual(translated - set(produced) - coordinator_built - {"location"} - set(NUMBERED_RANGE_NAMES), set())
 
     def test_supported_numbered_ranges_use_a_translated_slot_name(self):
