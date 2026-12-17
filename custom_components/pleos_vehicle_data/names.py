@@ -29,6 +29,7 @@ def _sensor_names() -> dict[str, str]:
     names["last_successful_poll"] = "Last successful poll"
     names["archive"] = "Archive"
     names["estimated_ev_consumption"] = "Estimated EV consumption"
+    names["vehicle_capabilities"] = "Vehicle capabilities"
     names["vehicle_information"] = "Vehicle information"
     names["location_address"] = "Address"
     for endpoint in ENDPOINTS:

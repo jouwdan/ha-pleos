@@ -640,6 +640,9 @@
       "status_warnings": {
         "name": "Warnings"
       },
+      "vehicle_capabilities": {
+        "name": "Vehicle capabilities"
+      },
       "vehicle_information": {
         "name": "Vehicle information"
       },

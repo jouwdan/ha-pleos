@@ -272,12 +272,20 @@ class Rejections:
 
     def __init__(self, endpoint: str) -> None:
         self.endpoint, self.count = endpoint, 0
+        self.field_issues: dict[str, str] = {}
         self.examples: list[dict[str, str | int | float | bool]] = []
+
+    def mark(self, path: str, status: str) -> None:
+        """Track all documented fields, independently of the example limit."""
+        key = identifier(self.endpoint + "." + path)
+        if key in NAMES or path in TRIP_FIELDS.get(self.endpoint, {}):
+            self.field_issues[key] = status
 
     def add(self, path: str | tuple[object, ...], value: object, reason: str) -> None:
         path = ".".join(map(str, path)) if isinstance(path, tuple) else path
         if isinstance(value, (int, float)) and (not finite_number(value) or isinstance(value, int) and not -(2**63) <= value < 2**63):
             value = repr(value)[:100]
+        self.mark(path, "rejected")
         self.count += 1
         if len(self.examples) < REJECTION_EXAMPLES:
             self.examples.append({"path": path, "value": value if isinstance(value, (str, int, float, bool)) else repr(value)[:100],
@@ -302,6 +310,8 @@ def readings(
     reject = rejections.add if rejections is not None else lambda *args: None
 
     def walk(value: object, path: FieldPath = (), unit: str | None = None) -> None:
+        if rejections is not None and (value is None or value == "invalid"):
+            rejections.mark(".".join(path), "null" if value is None else "invalid")
         if endpoint == "status" and path == ("warnings",):
             if value is None or value == "invalid":
                 return
@@ -330,6 +340,8 @@ def readings(
             if local_unit is not None and local_unit != "invalid" and not isinstance(local_unit, str):
                 reject((*path, "unit"), local_unit, "unit is not text")
             if local_unit == "invalid" or (local_unit is not None and not isinstance(local_unit, str)):
+                if rejections is not None:
+                    rejections.mark(".".join(path), "invalid" if local_unit == "invalid" else "rejected")
                 return
             for key, child in value.items():
                 if key not in ("unit", "type", "timestamp") or (endpoint == "locations" and path == ("location",) and key == "type"):
@@ -367,6 +379,8 @@ def readings(
             reject(path, value[:100] + "…", "text longer than 255 characters")
             return
         if endpoint == "powertrains" and path == ("engine", "fuelLevel") and vehicle_type in ("EV", "FV"):
+            if rejections is not None:
+                rejections.mark(".".join(path), "suppressed")
             return
         spec = snapshot_spec(endpoint, path)
         if spec:
@@ -637,6 +651,8 @@ def trip_readings(
         values = samples(field)
         # Some vehicles send the literal text "null" for a missing final sample.
         if not values or values[-1] in (None, "invalid", "null"):
+            if values and rejections is not None:
+                rejections.mark(field, "invalid" if values[-1] == "invalid" else "null")
             continue
         value, index = values[-1], len(values) - 1
         key = prefix + "_" + identifier(field)

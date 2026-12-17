@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .account import account_id, vehicle_ids
 from pleos_client import ApiError, AuthError, PleosClient
 from .archive import ResponseArchive
+from .capabilities import capabilities
 from .const import (BRANDS, DEFAULT_OPTIONS, DOMAIN, ENDPOINTS, ENDPOINT_NAMES, SNAPSHOT_ENDPOINTS,
                     SNAPSHOT_POLL_MINUTES, TRIP_ENDPOINTS, TRIP_POLL_MINUTES)
 from .data import (Rejections, finite_number, identifier, location, new_trips, readings, reported_age, trip_readings,
@@ -137,6 +138,8 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 ):
                     trip_cache[car_id] = car
             await self.ranges.apply(result["cars"])
+            for car in result["cars"].values():
+                car["readings"]["vehicle_capabilities"] = capabilities(car, self.options["stale_minutes"])
             await self.economy.apply(result["cars"], self.options["stale_minutes"])
             if self.options["trip_events"]:
                 # Announce only after every car was read, so a failed poll cannot mark trips as seen.
@@ -308,6 +311,7 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
     ) -> None:
         rejections = Rejections(endpoint)
         current, start = trip_readings(endpoint, data, rejections)
+        source["field_issues"] = rejections.field_issues
         source["attributes"] |= rejections.attributes()
         if self.options["trip_events"]:
             pending.extend((car_id, endpoint, trip) for trip in self.trips.unseen(car_id, endpoint, data))
@@ -354,6 +358,7 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
             # Correct a confirmed API unit-label error without changing the raw response.
             odometer["unit_of_measurement"] = "km"
             odometer.setdefault("attributes", {})["api_unit_of_measurement"] = "mi"
+        source["field_issues"] = rejections.field_issues
         source["attributes"] |= rejections.attributes()
         car["readings"].update({key: value | {"source": endpoint} for key, value in current.items()})
         source["value"] = "available" if current else "no_data"

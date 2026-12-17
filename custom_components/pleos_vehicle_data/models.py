@@ -31,6 +31,7 @@ class Reading(ReadingMetadata, total=False):
     source: str
     historical: bool
     attributes: dict[str, Any]
+    field_issues: dict[str, str]
 
 
 class LocationPoint(TypedDict):
