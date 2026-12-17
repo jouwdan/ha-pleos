@@ -121,6 +121,32 @@ class EconomyTests(HomeAssistantTestCase):
         self.assertTrue(reading["attributes"]["estimated"])
         self.assertEqual(reading["attributes"]["window_started_at"], self.at(55))
 
+    async def test_battery_energy_uses_current_ev_snapshot_and_independent_limits(self):
+        targets = {"targetStateOfCharge": {"standard": 80, "quick": 100}}
+        await self.poll(soc=67, capacity=233280, charge=targets)
+        remaining = await self.register_sensor("remaining_battery_energy")
+        ac = await self.register_sensor("energy_to_ac_charge_limit")
+        dc = await self.register_sensor("energy_to_dc_charge_limit")
+        self.assertEqual([s.native_value for s in (remaining, ac, dc)], [43.42, 8.42, 21.38])
+        for sensor in (remaining, ac, dc):
+            self.assertEqual((sensor.native_unit_of_measurement, sensor.device_class, sensor.state_class),
+                             ("kWh", "energy_storage", "measurement"))
+            self.assertTrue(sensor.extra_state_attributes["estimated"])
+            self.assertEqual(sensor.extra_state_attributes["capacity_source"], "reported")
+        self.assertEqual(ac.extra_state_attributes["charge_limit"], 80)
+        self.assertEqual(dc.extra_state_attributes["charge_limit"], 100)
+        self.assertNotIn("charge_limit", remaining.extra_state_attributes)
+        await self.poll(soc=90, capacity=233280, charge={"targetStateOfCharge": {"standard": 80, "quick": 101}})
+        self.assertEqual(ac.native_value, 0)
+        self.assertIsNone(dc.native_value)
+        await self.poll(soc=0, capacity=233280)
+        self.assertEqual(remaining.native_value, 0)
+        self.assertIsNone(ac.native_value)
+        for inputs in ({"soc": None}, {"soc": 101}, {"capacity": None}, {"capacity": 0},
+                       {"capacity": 3600001}, {"cars": [CAR | {"type": "PHEV"}]}):
+            await self.poll(charge=targets, **inputs)
+            self.assertTrue(all(s.native_value is None for s in (remaining, ac, dc)))
+
     async def test_needs_both_distance_and_soc_thresholds(self):
         await self.poll()
         self.assertIsNone((await self.poll(km=1009, soc=70, minutes=45))["value"])

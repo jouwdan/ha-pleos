@@ -72,6 +72,12 @@ Enable **Reverse geocode vehicle location** and configure a Nominatim-compatible
 
 The sensor uses the location report's timestamp and freshness. Lookup failures produce an unknown address with a `geocoding_status` attribute; missing or invalid location timestamps also make it unknown. Failed Pleos location requests make it unavailable. Addresses longer than Home Assistant's 255-character state limit are shortened in the state, with the complete text in `full_address`. Provider attribution is shown when returned. Addresses, the configured URL and API keys are redacted from downloaded diagnostics. Address history can still be recorded locally by Home Assistant.
 
+## Estimated battery energy
+
+For a pure EV with battery capacity and charge level in the same report, **Remaining battery energy** estimates the energy stored in the battery. **Energy to AC charge limit** and **Energy to DC charge limit** use the corresponding limits from that report, even while parked. Each estimate is zero at or above its limit. A missing limit only affects its own sensor. Retained readings from earlier reports are excluded.
+
+For example, at 67% with a 64.8 kWh battery, the estimated remaining energy is 43.42 kWh. Reaching an 80% AC limit takes another 8.42 kWh, while a 100% DC limit takes 21.38 kWh. These estimates assume charge percentage scales linearly with usable capacity. They exclude charging losses and should not be summed as metered electricity consumption.
+
 ## Estimated EV consumption
 
 Pure electric vehicles (`EV`) gain **Estimated EV consumption** once matching battery and odometer reports are available. If Pleos reports a charge level but omits capacity or returns `null`, open **Settings → Devices & services → Pleos Vehicle Data → Configure → Freshness and privacy → EV battery capacity fallback**. Enter the usable capacity in kWh for the matching EV. Leave it blank or set it to 0 to disable. The **Battery capacity** sensor shows `capacity_source: configured` while using this value. A reported capacity takes precedence. Invalid readings still follow the normal validation rules. Raw responses are unchanged. Home Assistant defaults to **mi/kWh** when its distance unit is miles, otherwise **kWh/100 km**. The sensor’s settings can override this with **Wh/km**, **km/kWh**, **mi/kWh** or **kWh/100 km**; values convert along with the unit.

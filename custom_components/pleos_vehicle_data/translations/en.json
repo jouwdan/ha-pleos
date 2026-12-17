@@ -645,6 +645,15 @@
       "vehicle_information": {
         "name": "Vehicle information"
       },
+      "remaining_battery_energy": {
+        "name": "Remaining battery energy"
+      },
+      "energy_to_ac_charge_limit": {
+        "name": "Energy to AC charge limit"
+      },
+      "energy_to_dc_charge_limit": {
+        "name": "Energy to DC charge limit"
+      },
       "estimated_ev_consumption": {
         "name": "Estimated EV consumption"
       },
