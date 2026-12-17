@@ -98,3 +98,41 @@ async def test_vehicle_capabilities(hass: HomeAssistant, pleos_entry: MockConfig
     assert "Vehicle status: Front left tyre pressure" in updated["retained_fields"]
     assert updated["capabilities"]["Powertrain trips"] == fields["Powertrain trips"]
     assert await hass.config_entries.async_unload(pleos_entry.entry_id)
+
+
+async def test_vehicle_warnings(hass, pleos_entry, pleos_api):
+    status = {"timestamp": stamp(90), "warnings": ["tirePressureLow", "tirePressureRearLeft", "UNMAPPED"],
+              "tire": [{"left": None, "right": None}]}
+    pleos_api["vehicles"].return_value = [CAR]
+    pleos_api["get"].side_effect = lambda path: status if path.endswith("/status") else None
+    assert await hass.config_entries.async_setup(pleos_entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = pleos_entry.runtime_data
+    car_id = vehicle_id(account_id(pleos_entry), CAR["vin"])
+    entity = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, car_id + "_vehicle_capabilities")
+    attrs = hass.states.get(entity).attributes
+    flags = attrs["vehicle_warnings"]
+    assert len(flags) == 15
+    assert flags["Tyre pressure warning"] == flags["Rear left tyre pressure warning"] == "active"
+    assert flags["Front left tyre pressure warning"] == "inactive"
+    assert "Low fuel warning" not in flags and "Engine oil warning" not in flags
+    assert attrs["unmapped_warning_count"] == 1 and "UNMAPPED" not in str(attrs)
+    assert attrs["warnings_reported_at"] == status["timestamp"]
+    assert attrs["endpoint_status"]["Vehicle status"] == "stale"
+    assert attrs["capabilities"]["Vehicle status"]["Front left tyre pressure"] == "null"
+    assert hass.states.get(entity).state == "1"
+    status.update(timestamp=stamp(), warnings=[])
+    await coordinator.async_refresh()
+    assert set(hass.states.get(entity).attributes["vehicle_warnings"].values()) == {"inactive"}
+    car = coordinator.data["cars"][car_id]
+    petrol = car | {"vehicle": CAR | {"type": "ICE"}}
+    assert len(capabilities(petrol, 60)["attributes"]["vehicle_warnings"]) == 17
+    for sample in ({"timestamp": stamp()}, {"timestamp": stamp(), "warnings": None},
+                   {"timestamp": stamp(), "warnings": [42]}, {"timestamp": "invalid", "warnings": []}):
+        status.clear()
+        status.update(sample)
+        await coordinator.async_refresh()
+        attrs = hass.states.get(entity).attributes
+        assert set(attrs["vehicle_warnings"].values()) == {"unknown"}
+        assert attrs["warnings_reported_at"] is None
+    assert await hass.config_entries.async_unload(pleos_entry.entry_id)

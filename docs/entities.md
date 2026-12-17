@@ -37,7 +37,13 @@ Open **Settings → Devices & services → Pleos Vehicle Data → Devices → yo
 
 Check `endpoint_status` for stale snapshots or invalid timestamps. A field can be reported even when the snapshot is old. The `retained_fields` list identifies readings kept from earlier reports. They do not count as newly reported.
 
-This describes observations from the latest poll. Missing data alone cannot establish which features the vehicle supports. No extra requests are made. The report contains labels and statuses only and is included in the existing vehicle and entry diagnostics under `readings.vehicle_capabilities`. The rest of the diagnostics download can contain additional data. The detailed report is excluded from recorder history.
+This describes observations from the latest poll. Missing data alone cannot establish which features the vehicle supports. No extra requests are made. The report contains labels, statuses, counts and warning report time and is included in the existing vehicle and entry diagnostics under `readings.vehicle_capabilities`. The rest of the diagnostics download can contain additional data. The detailed report is excluded from recorder history.
+
+### Vehicle warnings
+
+The `vehicle_warnings` attribute lists each applicable warning as `active`, `inactive` or `unknown`. Active means the latest valid vehicle status list included the warning. Inactive means the list omitted it. Missing or malformed lists and invalid timestamps give unknown states. Check `warnings_reported_at` and the Vehicle status entry in `endpoint_status` for freshness. A stale report describes a previous observation.
+
+The general tyre warning and each wheel warning come from this list independently of the numerical pressures. An inactive warning cannot confirm correct inflation. The list counts once toward field availability. Additional codes without a matching warning sensor contribute to `unmapped_warning_count` without publishing their contents.
 
 ## Supported entities and defaults
 

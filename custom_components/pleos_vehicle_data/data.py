@@ -296,6 +296,12 @@ class Rejections:
         return {"rejected_values": self.count, "rejected_examples": self.examples}
 
 
+def warning_names(vehicle_type: str | None) -> dict[str, str]:
+    """Keep warning sensors and the diagnostic report aligned for each powertrain."""
+    return {code: name for code, name in WARNING_NAMES.items()
+            if vehicle_type != "EV" or code not in ("lowFuel", "engineOil")}
+
+
 def readings(
     endpoint: str, data: object, vehicle_type: str | None, rejections: Rejections | None = None
 ) -> dict[str, Reading]:
@@ -326,9 +332,7 @@ def readings(
                 "name": NAMES["status_warnings"], "value": ", ".join(value)[:255] or "None", "domain": "sensor",
                 "attributes": {"warnings": list(value), "warning_count": len(value)},
             }
-            for code, name in WARNING_NAMES.items():
-                if vehicle_type == "EV" and code in ("lowFuel", "engineOil"):
-                    continue
+            for code, name in warning_names(vehicle_type).items():
                 result["status_warning_" + code.lower()] = {
                     "name": name, "domain": "binary_sensor",
                     "device_class": "battery" if code == "smartKeyBattery" else "problem",
