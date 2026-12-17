@@ -3,6 +3,7 @@
   "name": "Pleos Vehicle Data",
   "after_dependencies": [
     "frontend",
+    "http",
     "recorder"
   ],
   "codeowners": [
