@@ -1,6 +1,7 @@
 """Readings and account connection status."""
 
-from datetime import datetime
+from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
 import time
 from typing import Any, cast
 
@@ -12,6 +13,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import entity_registry
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .archive import ResponseArchive
@@ -38,13 +40,19 @@ async def async_setup_entry(
                                                      options | {"suggested_unit_of_measurement": "psi"})
     async_add_entities([ConnectionSensor(coordinator), LastSuccessfulPollSensor(coordinator)]
                        + ([ArchiveSensor(coordinator)] if coordinator.archive else []))
-    discover(entry, async_add_entities, "sensor", ReadingSensor)
+
+    def create(coordinator: PleosCoordinator, car_id: str, key: str, spec: Reading) -> ReadingSensor:
+        cls = ChargingCompletionSensor if key == "estimated_charging_completion" else ReadingSensor
+        return cls(coordinator, car_id, key, spec)
+
+    discover(entry, async_add_entities, "sensor", create)
 
 
 class ReadingSensor(VehicleEntity, SensorEntity):
     platform_domain = "sensor"
     # Complete trip arrays are available now, without copying them into recorder history.
-    _unrecorded_attributes = frozenset({"data", "vin", "rejected_examples"})
+    _unrecorded_attributes = frozenset({"data", "vin", "rejected_examples", "capabilities", "endpoint_status", "configured_inputs", "retained_fields",
+                                         "vehicle_warnings", "warnings_reported_at", "unmapped_warning_count"})
 
     def __init__(self, coordinator: PleosCoordinator, car_id: str, key: str, spec: Reading) -> None:
         super().__init__(coordinator, car_id, key, spec)
@@ -87,6 +95,51 @@ class ReadingSensor(VehicleEntity, SensorEntity):
         if value is not None and self.device_class == "timestamp":
             return datetime.fromisoformat(cast(str, value).replace("Z", "+00:00"))
         return value
+
+
+class ChargingCompletionSensor(ReadingSensor):
+    """Clear the estimate at completion or when the report goes stale between polls."""
+
+    _cancel_expiry: Callable[[], None] | None = None
+    _deadline: datetime | None = None
+
+    @property
+    def native_value(self) -> datetime | None:
+        if self.coordinator.using_last_data or self._deadline is None or datetime.now(timezone.utc) >= self._deadline:
+            return None
+        return cast(datetime | None, super().native_value)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self._clear_expiry)
+        self._schedule_expiry()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._schedule_expiry()
+        super()._handle_coordinator_update()
+
+    @callback
+    def _clear_expiry(self) -> None:
+        if self._cancel_expiry:
+            self._cancel_expiry()
+            self._cancel_expiry = None
+        self._deadline = None
+
+    @callback
+    def _schedule_expiry(self) -> None:
+        self._clear_expiry()
+        finish = super().native_value
+        if isinstance(finish, datetime) and (stamp := self.reported_at):
+            stale = datetime.fromisoformat(stamp) + timedelta(minutes=self.coordinator.options["stale_minutes"])
+            self._deadline = min(finish, stale)
+            self._cancel_expiry = async_track_point_in_utc_time(self.hass, self._expire, self._deadline)
+
+    @callback
+    def _expire(self, now: datetime) -> None:
+        self._cancel_expiry = None
+        self._deadline = None
+        self.async_write_ha_state()
 
 
 class ConnectionSensor(CoordinatorEntity[PleosCoordinator], SensorEntity):

@@ -16,8 +16,8 @@ ENDPOINT_NAMES = {
 # Vehicle uploads are not live; delayed trip datasets need fewer requests than snapshots.
 SNAPSHOT_POLL_MINUTES = 15
 TRIP_POLL_MINUTES = 60
-DEFAULT_OPTIONS: Options = {"stale_minutes": 60, "location": True, "reverse_geocode": False, "geocoder_url": "", "geocoder_key": "", "trip_events": False,
-                   "archive": False, "odometer_km_vehicles": []}
+DEFAULT_OPTIONS: Options = {"stale_minutes": 60, "charging_efficiency": 90, "location": True, "reverse_geocode": False, "geocoder_url": "", "geocoder_key": "", "trip_events": False,
+                   "diagnostics_panel": False, "archive": False, "odometer_km_vehicles": [], "battery_capacity_kwh": {}}
 TRIP_EVENT = DOMAIN + "_trip"
 # Trip queries normally cover yesterday and today (UTC); after downtime they reach back to the
 # last day fetched, at most this many days including today.

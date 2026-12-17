@@ -54,6 +54,8 @@ Keep your Client Secret private. Personal keys need manual renewal when they exp
 
 ## After setup
 
+For an optional administrator view of field availability and endpoint health, enable [Pleos Diagnostics](docs/entities.md#pleos-diagnostics-panel) under **Configure → Diagnostics**.
+
 The defaults work without further configuration. To adjust freshness, disable location, or enable raw-data archiving, open **Configure** on the account entry. See [all options](docs/configuration.md#options).
 
 For a ready-made dashboard with charging, range, doors, a map and trip graphs, follow the [example dashboard instructions](docs/configuration.md#example-dashboard).

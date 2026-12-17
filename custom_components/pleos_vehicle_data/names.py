@@ -7,6 +7,7 @@ does not add fields to this supported discovery catalog.
 
 import re
 
+from .charging import CHARGE_NAMES
 from .const import ENDPOINT_NAMES, ENDPOINTS, SNAPSHOT_ENDPOINTS, TRIP_ENDPOINTS
 from .data import NAMES, ON_OFF_KEYS, OPENING_CLASSES, TRIP_BINARY, TRIP_FIELDS, TRIP_NAMES, WARNING_NAMES, identifier, label
 
@@ -25,10 +26,15 @@ DISABLED_DIAGNOSTICS = frozenset(
 
 def _sensor_names() -> dict[str, str]:
     names = {key: name for key, name in NAMES.items() if key not in BINARY_KEYS}
+    names["estimated_charging_completion"] = "Estimated charging completion"
     names["connection"] = "Connection"
     names["last_successful_poll"] = "Last successful poll"
     names["archive"] = "Archive"
+    names["remaining_battery_energy"] = "Remaining battery energy"
+    names["energy_to_ac_charge_limit"] = "Energy to AC charge limit"
+    names["energy_to_dc_charge_limit"] = "Energy to DC charge limit"
     names["estimated_ev_consumption"] = "Estimated EV consumption"
+    names["vehicle_capabilities"] = "Vehicle capabilities"
     names["vehicle_information"] = "Vehicle information"
     names["location_address"] = "Address"
     for endpoint in ENDPOINTS:
@@ -45,12 +51,12 @@ def _sensor_names() -> dict[str, str]:
             if key not in TRIP_BINARY:
                 names[key] = TRIP_NAMES[field] + " (last trip)"
     names["driving_data_trip_distance"] = "Trip distance (last trip)"
-    return names | NUMBERED_RANGE_NAMES
+    return names | NUMBERED_RANGE_NAMES | CHARGE_NAMES
 
 
 ENTITY_NAMES = {
     "sensor": _sensor_names(),
-    "binary_sensor": {key: NAMES[key] for key in BINARY_KEYS} | {
+    "binary_sensor": {key: NAMES[key] for key in BINARY_KEYS} | {"door_lock": "Door lock"} | {
         identifier(endpoint) + "_" + identifier(field): TRIP_NAMES[field] + " (last trip)"
         for endpoint, fields in TRIP_FIELDS.items() for field in fields
         if identifier(endpoint) + "_" + identifier(field) in TRIP_BINARY},

@@ -13,8 +13,10 @@ from .account import account_id
 from .archive import archive_store, async_clear_archive_issue
 from .const import DOMAIN
 from .coordinator import PleosCoordinator
+from .charging import charging_store
 from .economy import economy_store
 from .models import PleosConfigEntry
+from .panel import async_setup_panel
 from .ranges import range_store
 from .services import async_setup_services
 from .statistics import TripStatistics
@@ -51,6 +53,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PleosConfigEntry) -> boo
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await async_setup_panel(hass, entry)
     return True
 
 
@@ -87,3 +90,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: PleosConfigEntry) -> No
     await archive_store(hass, entry.entry_id).async_remove()
     await range_store(hass, entry.entry_id).async_remove()
     await economy_store(hass, entry.entry_id).async_remove()
+    await charging_store(hass, entry.entry_id).async_remove()

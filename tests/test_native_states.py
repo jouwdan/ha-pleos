@@ -310,7 +310,11 @@ class NativeEntityTests(HomeAssistantTestCase):
                         self.assertIs(registered.disabled_by, entity_registry.RegistryEntryDisabler.INTEGRATION)
                         continue
                     self.assertIsNotNone(state, entity.key)
-                    self.assertNotIn(state.state, ("unknown", "unavailable"), entity.key)
+                    if entity.key in ("last_charging_session_energy", "estimated_battery_charging_power",
+                                      "estimated_charger_input_power"):
+                        self.assertEqual(state.state, "unknown")  # A single active report has no interval.
+                    else:
+                        self.assertNotIn(state.state, ("unknown", "unavailable"), entity.key)
             self.assertGreater(len(self.hass.states.async_all()), 100)
         finally:
             for platform in platforms:
