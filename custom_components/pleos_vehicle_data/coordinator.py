@@ -202,6 +202,7 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 self._apply_snapshot(car_id, car, endpoint, data, source)
         if self.options["location"] and self.options["reverse_geocode"]:
             await self.geocoder.apply(car)
+        self._add_door_lock(car)
         self._retain_measurements(car_id, car)
         if alternate := car["readings"].get("powertrains_batteries_main_remainratio"):
             alternate.pop("entity_category", None)
@@ -209,6 +210,27 @@ class PleosCoordinator(DataUpdateCoordinator[CoordinatorData]):
             if primary and reported_age(primary.get("attributes", {}).get("reported_at", car["sources"].get("batteries"))) is not None:
                 alternate["entity_category"] = "diagnostic"
         return car
+
+    @staticmethod
+    def _add_door_lock(car: VehicleState) -> None:
+        """Only a single status snapshot can confirm all four side doors locked."""
+        readings = car["readings"]
+        doors = {
+            f"{position}_{side}": readings.get(f"status_doors_row{row}_{side}", {}).get("value")
+            for row, position in ((1, "front"), (2, "rear")) for side in ("left", "right")
+        }
+        if not any(doors.values()):
+            return
+        unconfirmed = [door for door, state in doors.items() if state != "locked"]
+        # Home Assistant lock binary sensors are on when unlocked. Closed alone is ambiguous.
+        value = None
+        if "open" in doors.values():
+            value = "ON"
+        elif not unconfirmed:
+            value = "OFF"
+        readings["door_lock"] = {"name": "Door lock", "source": "status", "domain": "binary_sensor",
+                                 "device_class": "lock", "value": value,
+                                 "attributes": {"doors_not_confirmed_locked": unconfirmed}}
 
     def _retain_measurements(self, car_id: str, car: VehicleState) -> None:
         previous = self.data["cars"].get(car_id) if self.data else None

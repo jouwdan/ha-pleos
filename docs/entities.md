@@ -66,6 +66,12 @@ These remain read-only entities. The API does not support operating locks, windo
 
 Pure EVs do not get **Low fuel warning** or **Engine oil warning** entities. Hybrid, combustion and unknown vehicle types keep them; **Brake fluid warning** remains relevant to EVs. The **Warnings** sensor and raw API diagnostics always preserve the complete reported warning list, including unexpected codes. **Key battery warning** displays Low when reported and Normal when absent from a valid list; missing or invalid warning data is unknown, and a failed status request makes current warning entities unavailable.
 
+## Door lock
+
+**Door lock** is a read-only summary of the four side doors in one vehicle status report. Home Assistant displays **Locked** (`off`) only if all four report `locked`. Any `open` door gives **Unlocked** (`on`). Otherwise a `closed`, missing or invalid door leaves the state **Unknown** because a closed door does not confirm the lock position.
+
+The `doors_not_confirmed_locked` attribute lists positions such as `front_left` for that report. Check `reported_at` for the observation time. The sensor becomes unknown at the configured stale-data threshold, even between polls. A failed status request can make it unavailable. The boot, bonnet and windows have separate readings. Pleos uploads can be delayed, so use the sensor for reminders and verify the vehicle directly when security matters.
+
 ## Optional address sensor
 
 Enable **Reverse geocode vehicle location** and configure a Nominatim-compatible service under the account's options to add an **Address** sensor. GPS/location must also be enabled. This sends rounded vehicle coordinates to your chosen provider; it is off by default and has no default provider.

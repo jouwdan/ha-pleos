@@ -53,7 +53,7 @@ def _sensor_names() -> dict[str, str]:
 
 ENTITY_NAMES = {
     "sensor": _sensor_names(),
-    "binary_sensor": {key: NAMES[key] for key in BINARY_KEYS} | {
+    "binary_sensor": {key: NAMES[key] for key in BINARY_KEYS} | {"door_lock": "Door lock"} | {
         identifier(endpoint) + "_" + identifier(field): TRIP_NAMES[field] + " (last trip)"
         for endpoint, fields in TRIP_FIELDS.items() for field in fields
         if identifier(endpoint) + "_" + identifier(field) in TRIP_BINARY},

@@ -32,7 +32,7 @@ SNAPSHOTS = {
     "driving": {"ignition": {"status": "off", "ignitionDetails": [{"type": kind, "status": "off"}
                                                                   for kind in ("ign1", "ign3", "acc")]},
                 "sleepMode": "on", "odometer": {"value": 1000, "unit": "km"}, "transmission": {"parkingPosition": True}},
-    "status": {"doors": [{"left": "closed", "right": "closed"}] * 2, "hood": "closed", "trunk": "closed",
+    "status": {"doors": [{"left": "locked", "right": "locked"}] * 2, "hood": "closed", "trunk": "closed",
                "sunroof": "closed", "tire": [{"left": 36, "right": 36, "unit": "psi"}] * 2, "warnings": ["a"],
                "climateControl": {"mode": "auto", "status": "on", "speed": 3, "temperature": {"value": 21, "unit": "C"}},
                "windshield": {"defrost": "off"}, "steeringWheelHeat": "off",
@@ -97,6 +97,7 @@ class TranslationFileTests(unittest.TestCase):
                              "remaining_battery_energy", "energy_to_ac_charge_limit", "energy_to_dc_charge_limit",
                              "location_address"} | {
             key for key in translated if key.endswith(("_api", "_reported_at", "_data_age"))}
+        coordinator_built.add("door_lock")
         self.assertEqual(translated - set(produced) - coordinator_built - {"location"} - set(NUMBERED_RANGE_NAMES), set())
 
     def test_supported_numbered_ranges_use_a_translated_slot_name(self):
