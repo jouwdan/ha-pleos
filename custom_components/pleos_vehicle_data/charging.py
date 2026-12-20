@@ -32,6 +32,8 @@ class Sample(TypedDict):
     plugged: bool
     charging: bool
     odometer: float | None
+    completion: NotRequired[str]
+    target: NotRequired[float]
 
 
 class Session(TypedDict):
@@ -47,6 +49,8 @@ class Ledger(TypedDict):
     completed: dict[str, Any] | None
     battery: float
     input_energy: float
+    completion: NotRequired[str]
+    target: NotRequired[float]
     interval_start: NotRequired[str]
     interval_kwh: NotRequired[float]
 
@@ -76,13 +80,23 @@ def snapshot(car: VehicleState, stale_minutes: float) -> Sample | None:
     distance = readings.get("driving_odometer", {})
     odometer = distance.get("value")
     matched = car["sources"].get("driving") == stamp and not distance.get("attributes", {}).get("last_known")
-    return Sample(at=stamp, soc=soc, capacity=capacity, plugged=plug == "ON", charging=active,
-                  odometer=odometer if matched and finite_number(odometer) else None)
+    sample = Sample(at=stamp, soc=soc, capacity=capacity, plugged=plug == "ON", charging=active,
+                    odometer=odometer if matched and finite_number(odometer) else None)
+    if active:
+        estimate = readings.get("estimated_charging_completion", {}).get("value")
+        if isinstance(estimate, str):
+            sample["completion"] = estimate
+        limit = "quick" if status == "fast_charging" else "standard"
+        target = readings.get("batteries_charge_targetstateofcharge_" + limit, {})
+        value = target.get("value")
+        if finite_number(value) and 0 < value <= 100 and not target.get("attributes", {}).get("last_known"):
+            sample["target"] = value
+    return sample
 
 
-def summary(session: Session, sample: Sample) -> dict[str, Any]:
+def summary(session: Session, sample: Sample, end: str | None = None) -> dict[str, Any]:
     energy = (session["peak_soc"] - session["start_soc"]) * sample["capacity"] / 100
-    duration = datetime.fromisoformat(sample["at"]) - datetime.fromisoformat(session["started_at"])
+    duration = datetime.fromisoformat(end or sample["at"]) - datetime.fromisoformat(session["started_at"])
     hours = duration.total_seconds() / 3600
     average = energy / hours if hours > 0 and energy > 0 else None
     return {**session, "average_battery_power_kw": round(average, 2) if average else None,
@@ -90,6 +104,19 @@ def summary(session: Session, sample: Sample) -> dict[str, Any]:
             "end_soc": sample["soc"], "reported_at": sample["at"],
             "duration_s": int(duration.total_seconds()), "battery_capacity_kwh": sample["capacity"],
             "battery_energy_kwh": round(energy, 6), "input_energy_kwh": round(energy * 100 / session["efficiency"], 6)}
+
+
+def _estimated_end(previous: Ledger, sample: Sample) -> str | None:
+    """Bound a confirmed finish by the last active report and the first idle one."""
+    last = previous["sample"]
+    estimate = previous.get("completion")
+    target = previous.get("target", 100)
+    if (not isinstance(estimate, str) or reported_age(estimate) is None or not finite_number(target)
+            or not last["soc"] < target == sample["soc"] <= 100):
+        return None
+    if datetime.fromisoformat(last["at"]) < datetime.fromisoformat(estimate) < datetime.fromisoformat(sample["at"]):
+        return estimate
+    return None
 
 
 def advance(previous: Ledger | None, sample: Sample, efficiency: float) -> Ledger:
@@ -101,6 +128,8 @@ def advance(previous: Ledger | None, sample: Sample, efficiency: float) -> Ledge
     last = previous["sample"]
     gap = (datetime.fromisoformat(sample["at"]) - datetime.fromisoformat(last["at"])).total_seconds()
     result = previous.copy()
+    result.pop("completion", None)
+    result.pop("target", None)
     result.pop("interval_start", None)
     result.pop("interval_kwh", None)
     result["sample"] = sample
@@ -110,7 +139,9 @@ def advance(previous: Ledger | None, sample: Sample, efficiency: float) -> Ledge
     if not continuous:
         # Preserve only what was observed before a drive, long gap or capacity change.
         if session is not None:
-            result["completed"] = summary(session, last) | {"ended_at": last["at"], "interrupted": True}
+            result["completed"] = summary(session, last) | {
+                "ended_at": last["at"], "ended_at_estimated": False, "interrupted": True,
+            }
         session = None
     if session is None and sample["charging"]:
         # A recent plugged-in baseline captures the gain before the first active report.
@@ -128,8 +159,20 @@ def advance(previous: Ledger | None, sample: Sample, efficiency: float) -> Ledge
             result["input_energy"] += gain * 100 / session["efficiency"]
             session = session.copy()
             session["peak_soc"] = sample["soc"]
-        if not sample["charging"]:
-            result["completed"] = summary(session, sample) | {"ended_at": sample["at"], "interrupted": False}
+        if sample["charging"]:
+            # An updated target invalidates a forecast for the previous limit.
+            target = sample.get("target", previous.get("target", 100) if continuous else 100)
+            estimate = sample.get("completion")
+            if continuous and target == previous.get("target"):
+                estimate = estimate or previous.get("completion")
+            if estimate:
+                result["completion"] = estimate
+                result["target"] = target
+        else:
+            end = _estimated_end(previous, sample)
+            result["completed"] = summary(session, sample, end) | {
+                "ended_at": end or sample["at"], "ended_at_estimated": end is not None, "interrupted": False,
+            }
             session = None
     result["active"] = session
     return result
