@@ -161,7 +161,11 @@ For example, a rise from 67% to 75% in a 64.8 kWh battery adds 5.184 kWh to the 
 
 A session requires a connected plug, a positive charging flag and an active charging status. A lower plugged-in percentage observed within the preceding hour can supply the starting point. Otherwise counting starts at the first active report. Only increases above the session's previous highest percentage add energy. An idle or scheduled report ends the session. A changed capacity, a gap over 24 hours or movement detected by matching odometer reports ends it at the last observation with `interrupted: true`.
 
-The session attributes include `started_at`, `duration_s`, `start_soc`, `end_soc`, `peak_soc`, `battery_capacity_kwh`, `efficiency` (percent), `battery_energy_kwh` and `input_energy_kwh`. The completed session adds `ended_at` and `interrupted`. The `pleos_vehicle_data_charging_session_completed` event carries the summary, `vehicle_id` and `device_id` after the session is saved. Filter on `interrupted: false` for normal stops.
+When a vehicle goes quiet during charging, a later idle report can arrive hours after charging finished. The integration saves the latest completion estimate from an active report across reloads. If the idle report confirms a rise to the charging target (100% if no target is known), and the estimate falls strictly between the last active report and the idle report, `ended_at` uses that estimate and `ended_at_estimated` is true. A revised estimate replaces the previous one. An observed interruption, changed target without a new estimate, or continued charging past the estimate prevents using that forecast.
+
+For example, a 23:24 report with 125 minutes remaining and a full battery reported at 07:35 gives an estimated finish of 01:29. Duration and session average power use that finish. The original battery report time remains in `reported_at`. Use this for deduplication. Cost trackers can use `ended_at` to limit the final pricing interval. Energy totals and the time the completion event fires are unchanged. Older saved summaries may lack the flag.
+
+The session attributes include `started_at`, `duration_s`, `start_soc`, `end_soc`, `peak_soc`, `battery_capacity_kwh`, `efficiency` (percent), `battery_energy_kwh` and `input_energy_kwh`. The completed session adds `ended_at`, `ended_at_estimated` and `interrupted`. The `pleos_vehicle_data_charging_session_completed` event carries the summary, `vehicle_id` and `device_id` after the session is saved. Filter on `interrupted: false` for normal stops.
 
 Timestamps bound the observed interval and can include waiting time. Polling can miss short sessions, driving between reports or part of a charge. Rounded percentages, battery ageing and variable charging losses affect accuracy. Use a charger meter for billing. Repeated and older reports do not increase totals. Checkpoints survive restarts and temporary vehicle absence. Removing the integration entry clears them.
 
@@ -173,7 +177,7 @@ For example, a 64.8 kWh battery rising from 67% to 77% in one hour gains 6.48 kW
 
 A fresh idle report gives zero. An active report needs a positive gain from the previous session high, two active observations 1–60 minutes apart and no detected drive or capacity change. A flat percentage can hide a small gain, so an inconclusive interval shows unknown. Stale and out-of-order reports cannot supply a current estimate. The next poll updates the values.
 
-Current and completed session summaries also include `average_battery_power_kw` and `average_input_power_kw` for the entire observed interval when energy and elapsed time are positive. That interval may include waiting time. Rounded percentages, delayed reports and fluctuating charging losses limit accuracy.
+Current and completed session summaries also include `average_battery_power_kw` and `average_input_power_kw` using the session duration when energy and elapsed time are positive. That interval may include waiting time. Rounded percentages, delayed reports and fluctuating charging losses limit accuracy.
 
 ## Data freshness and retained readings
 

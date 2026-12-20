@@ -210,3 +210,61 @@ def test_power_uses_vehicle_intervals_and_session_efficiency():
     old = advance(None, sample(3700, 67), 90)
     assert powers(advance(old, sample(0, 77), 90)) == (None, None)
     assert powers(advance(initial, sample(0, 77, charging=False), 90)) == (0, 0)
+
+
+async def test_delayed_completion_after_reload(hass, pleos_entry, pleos_api, freezer):
+    """Replay a delayed overnight stop with no intervening battery uploads."""
+    freezer.move_to("2026-12-19T23:27:29Z")
+    car_id = vehicle_id(account_id(pleos_entry), CAR["vin"])
+    hass.config_entries.async_update_entry(pleos_entry, options={
+        "battery_capacity_kwh": {car_id: 64.8}, "charging_efficiency": 90,
+    })
+    data = report(0, 90, remainTime=125, batteryCapacity=None, targetStateOfCharge={"standard": 100})
+    data["timestamp"] = "2026-12-19T23:24:30Z"
+    pleos_api["get"].side_effect = lambda path: data if path.endswith("/batteries") else None
+    events = []
+    hass.bus.async_listen(SESSION_EVENT, lambda event: events.append(event.data))
+    assert await hass.config_entries.async_setup(pleos_entry.entry_id)
+    await hass.async_block_till_done()
+    freezer.move_to("2026-12-20T02:00:00Z")
+    assert await hass.config_entries.async_reload(pleos_entry.entry_id)
+    await hass.async_block_till_done()
+    freezer.move_to("2026-12-20T07:43:05Z")
+    data.update(report(0, 100, False, remainTime=0, batteryCapacity=None))
+    data["timestamp"] = "2026-12-20T07:35:01.794Z"
+    await pleos_entry.runtime_data.async_refresh()
+    await pleos_entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert len(events) == 1
+    event = events[0]
+    assert event["ended_at_estimated"] and not event["interrupted"]
+    assert event["ended_at"] == "2026-12-20T01:29:30+00:00"
+    assert event["reported_at"] == data["timestamp"]
+    assert event["duration_s"] == 7500
+    assert (event["average_battery_power_kw"], event["average_input_power_kw"]) == (3.11, 3.46)
+    assert (event["battery_energy_kwh"], event["input_energy_kwh"]) == (6.48, 7.2)
+    registry = er.async_get(hass)
+    last = registry.async_get_entity_id("sensor", DOMAIN, car_id + "_last_charging_session_energy")
+    assert hass.states.get(last).attributes["ended_at"] == event["ended_at"]
+    total = registry.async_get_entity_id("sensor", DOMAIN, car_id + "_total_estimated_charging_input")
+    assert float(hass.states.get(total).state) == 7.2
+    assert await hass.config_entries.async_unload(pleos_entry.entry_id)
+
+
+def test_forecast_boundaries():
+    start = Sample(at=stamp(240), soc=60, capacity=65, plugged=True, charging=True, odometer=1,
+                   completion=stamp(180), target=80)
+    saved = advance(None, start, 90)
+    stop = Sample(at=stamp(10), soc=80, capacity=65, plugged=True, charging=False, odometer=1)
+    for change in ({"soc": 75}, {"soc": 90}, {"at": stamp(200)}, {"odometer": 5}):
+        assert not advance(saved, stop | change, 90)["completed"]["ended_at_estimated"]
+    revised = start | {"at": stamp(210), "completion": stamp(120), "soc": 65}
+    newer = advance(saved, revised, 90)
+    assert advance(newer, stop, 90)["completed"]["ended_at"] == revised["completion"]
+    del revised["completion"]
+    retained = advance(saved, revised, 90)
+    assert advance(retained, stop, 90)["completed"]["ended_at"] == start["completion"]
+    for change in ({"at": stamp(150)}, {"target": 90}):
+        later = advance(saved, revised | change, 90)
+        assert not advance(later, stop, 90)["completed"]["ended_at_estimated"]
+    assert not advance(saved | {"completion": "invalid"}, stop, 90)["completed"]["ended_at_estimated"]
