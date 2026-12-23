@@ -10,6 +10,12 @@ On Home Assistant 2026.11 and later, integration updates appear under **Settings
 
 When upgrading Home Assistant from an earlier version with HACS installed, Marketplace migrates your installed content, custom repositories and update entities automatically. Keep your existing Pleos account entries; no reinstall or account setup is needed. See [Home Assistant's migration guide](https://www.home-assistant.io/integrations/marketplace/#coming-from-hacs).
 
+## Access token renewal in 1.1.2
+
+This update fixes a loss of connection around the one-hour mark. Restart Home Assistant after updating. Keep your existing account and personal key. The update preserves entity IDs, history and polling settings.
+
+On the account's API device, check that **Connection** stays **Connected** and **Last successful poll** advances beyond the first hour. See [troubleshooting](troubleshooting.md#expired-or-replaced-api-keys) if polling stops.
+
 ## Charge estimates and clearer diagnostics in 1.0.3
 
 API diagnostic sensors and debug logs now distinguish an invalid value, an unsupported unit and a non-whole number. Rejected raw values are not copied into the explanation text. Accepted readings and range parsing rules are unchanged; this improves diagnosis of missing readings and does not restore unavailable range data. Restart Home Assistant after updating.

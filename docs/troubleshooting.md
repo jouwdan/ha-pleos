@@ -19,7 +19,9 @@ The diagnostics download then shows `"status": "no_vehicles"` and no cars. When 
 
 Personal keys expire and require **manual renewal**. Check the expiry shown in Pleos. The integration renews access tokens automatically, not the personal key. [Official key-management guide](https://document.pleos.ai/en/api-reference/vehicle-data-api/getting-started/for-private-users/manage-my-vehicle-api-key).
 
-Expired access tokens are replaced automatically and the failed request is retried once. A 403 that persists with a fresh token remains an API permission error; it does not ask you to replace a valid personal key.
+If **Connection** changes to **API unavailable** about an hour after setup or reload, update to 1.1.2 or later and restart Home Assistant. The client requests a fresh access token on the first request after 59 minutes. Check that **Last successful poll** continues to advance even while the car is parked.
+
+Avoid running another client with the same personal key. Requesting a second access token can invalidate the first one. When the vehicle list returns HTTP 404 with Pleos code `404` for a cached token, the client renews the token and retries once. Code `4045` still means no data is available. A 403 that persists with a fresh token remains an API permission error.
 
 When credentials are rejected, polling stops and Home Assistant requests reauthentication. Generate a new personal key and replace **both Client ID and Client Secret** in that request. To replace credentials before expiry, use the account entry's **⋮ → Reconfigure** menu. The existing entry reloads and retains entity IDs for the same vehicles.
 
