@@ -10,6 +10,10 @@ On Home Assistant 2026.11 and later, integration updates appear under **Settings
 
 When upgrading Home Assistant from an earlier version with HACS installed, Marketplace migrates your installed content, custom repositories and update entities automatically. Keep your existing Pleos account entries; no reinstall or account setup is needed. See [Home Assistant's migration guide](https://www.home-assistant.io/integrations/marketplace/#coming-from-hacs).
 
+## German translation in 1.1.3
+
+Setup, account options, entity names and supported states, actions, repairs and errors now have German translations. Restart Home Assistant after updating. Existing entity IDs and custom names are preserved; no account setup or data migration is required.
+
 ## Access token renewal in 1.1.2
 
 This update fixes a loss of connection around the one-hour mark. Restart Home Assistant after updating. Keep your existing account and personal key. The update preserves entity IDs, history and polling settings.
