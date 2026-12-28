@@ -1,0 +1,895 @@
+{
+  "title": "Pleos Vehicle Data",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Fahrzeuge verbinden",
+        "description": "Erstelle einen **persönlichen** API-Schlüssel in [Pleos Playground]({pleos_url}) → Kontomenü → **My Vehicle Data API** → Hersteller auswählen → **Get API Key** → beim Herstellerkonto anmelden. [Schritt-für-Schritt-Anleitung]({key_guide_url}).\n\nWähle unten denselben Hersteller aus und füge beide Zugangsdaten ein. Schlüssel müssen nach ihrem Ablauf manuell ersetzt werden; prüfe das in Pleos angezeigte Ablaufdatum. Es werden nur Daten angezeigt, die dein Fahrzeug bereitstellt.",
+        "data": {
+          "brand": "Hersteller",
+          "client_id": "Client ID",
+          "client_secret": "Client Secret"
+        },
+        "data_description": {
+          "brand": "Wähle den Hersteller aus, der beim Erstellen dieses persönlichen API-Schlüssels verwendet wurde.",
+          "client_id": "Kopiere die Client ID aus My Vehicle Data API in Pleos Playground.",
+          "client_secret": "Kopiere das zugehörige Client Secret. Home Assistant speichert es in seiner privaten Konfiguration."
+        }
+      },
+      "odometer": {
+        "title": "Kilometerstand",
+        "description": "Home Assistant verwendet deine bevorzugte Entfernungseinheit (km oder Meilen). Manche Fahrzeuge melden den Kilometerstand in Kilometern, kennzeichnen ihn aber fälschlich als Meilen. Dadurch wird eine etwa 1,61-mal zu hohe Entfernung angezeigt.\n\nWähle nur Fahrzeuge aus, bei denen dieses Problem nachweislich auftritt. Lass die Auswahl im Zweifelsfall leer und vergleiche den Kilometerstand nach der Einrichtung mit der Anzeige im Fahrzeug. Du kannst dies später unter **Konfigurieren → Fahrzeugstatus** ändern.",
+        "data": {
+          "odometer_km_vehicles": "Als Meilen gekennzeichnete Kilometerstände korrigieren"
+        },
+        "data_description": {
+          "odometer_km_vehicles": "Lass die Auswahl leer, wenn km oder Meilen korrekt gemeldet werden. Dies korrigiert die Einheitenangabe der API, bevor Home Assistant die Entfernung umrechnet; die Anzeigeeinheit wird dadurch nicht festgelegt."
+        }
+      },
+      "reauth_confirm": {
+        "title": "{brand}-API-Schlüssel ersetzen",
+        "description": "Erstelle einen neuen persönlichen {brand}-API-Schlüssel in [Pleos Playground]({pleos_url}) → My Vehicle Data API und füge die beiden neuen Werte unten ein. Persönliche Schlüssel müssen nach ihrem Ablauf manuell erneuert werden. Für dieselben Fahrzeuge bleiben deine bestehenden Geräte und Entitäts-IDs erhalten.",
+        "data": {
+          "client_id": "Client ID",
+          "client_secret": "Client Secret"
+        },
+        "data_description": {
+          "client_id": "Kopiere die Client ID aus My Vehicle Data API in Pleos Playground.",
+          "client_secret": "Kopiere das zugehörige Client Secret. Home Assistant speichert es in seiner privaten Konfiguration."
+        }
+      },
+      "confirm_account": {
+        "title": "Konto für {title} bestätigen",
+        "description": "Der Ersatzschlüssel hat keine Fahrzeuge zurückgegeben, die den für diesen Eintrag gespeicherten Geräten entsprechen. Dies kann auftreten, wenn du alle Fahrzeuge ersetzt hast, das Konto leer ist oder ein anderes Konto verwendest. Pleos stellt keine Kontokennung bereit, die Home Assistant überprüfen kann.\n\nFahre nur fort, wenn dieser Schlüssel zu denselben Pleos- und {brand}-Herstellerkonten gehört, die für **{title}** verwendet werden. Dein bestehender Eintrag, der Verlauf und die Einstellungen bleiben erhalten. Falls es sich um andere Konten handelt, brich ab und füge stattdessen einen separaten Eintrag hinzu.",
+        "data": {
+          "confirm_same_account": "Ich bestätige, dass dieser Schlüssel zu denselben Pleos- und Herstellerkonten gehört"
+        }
+      },
+      "reconfigure": {
+        "title": "{brand}-API-Schlüssel aktualisieren",
+        "description": "Erstelle einen neuen persönlichen {brand}-API-Schlüssel in [Pleos Playground]({pleos_url}) → My Vehicle Data API und füge die beiden neuen Werte unten ein. Persönliche Schlüssel müssen nach ihrem Ablauf manuell erneuert werden. Für dieselben Fahrzeuge bleiben deine bestehenden Geräte und Entitäts-IDs erhalten.",
+        "data": {
+          "client_id": "Client ID",
+          "client_secret": "Client Secret"
+        },
+        "data_description": {
+          "client_id": "Kopiere die Client ID aus My Vehicle Data API in Pleos Playground.",
+          "client_secret": "Kopiere das zugehörige Client Secret. Home Assistant speichert es in seiner privaten Konfiguration."
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Der API-Schlüssel wurde abgelehnt. Erstelle einen neuen persönlichen Schlüssel und gib beide zugehörigen Werte für diesen Hersteller ein.",
+      "cannot_connect": "Deine Fahrzeuge konnten nicht von Pleos abgerufen werden. Überprüfe deine Internetverbindung und die Verfügbarkeit der persönlichen API und versuche es erneut.",
+      "rate_limited": "Pleos begrenzt die Anfragen. Warte einige Minuten, bevor du es erneut versuchst.",
+      "confirmation_required": "Bestätige, dass der Ersatzschlüssel zu denselben Konten gehört, oder brich ab, ohne den bestehenden Schlüssel zu ändern."
+    },
+    "abort": {
+      "already_configured": "Dieser API-Schlüssel ist bereits konfiguriert. Verwende „Neu konfigurieren“ beim bestehenden Eintrag, um ihn zu ersetzen.",
+      "credentials_changed": "Der API-Schlüssel dieses Eintrags wurde geändert, während du den Ersatz bestätigt hast. Beginne erneut, um das aktuelle Konto zu überprüfen.",
+      "vehicle_already_configured": "Dieser Schlüssel gewährt Zugriff auf ein Fahrzeug, das bereits einem anderen Pleos-Kontoeintrag zugeordnet ist. Verwende „Neu konfigurieren“ bei diesem Eintrag, um dessen Schlüssel zu ersetzen. Falls das Fahrzeug das Konto gewechselt hat, entferne zuerst sein altes Gerät.",
+      "already_in_progress": "Eine andere Pleos-Einrichtung oder ein anderer Schlüsselaustausch verwendet bereits eines dieser Fahrzeuge. Schließe diesen Vorgang ab oder brich ihn ab, bevor du es erneut versuchst."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Fahrzeugdatenoptionen",
+        "description": "Änderungen an den Optionen laden diese Integration automatisch neu.",
+        "sections": {
+          "polling": {
+            "name": "Datenaktualität und Datenschutz",
+            "description": "Momentaufnahmen der Fahrzeugdaten werden alle 15 Minuten abgerufen. Häufigere Anfragen führen nicht dazu, dass das Fahrzeug Daten früher hochlädt. Die zuletzt gemeldeten gültigen Werte bleiben sichtbar, während das Fahrzeug geparkt ist.",
+            "data": {
+              "stale_minutes": "Schwellenwert für veraltete Daten",
+              "charging_efficiency": "Geschätzter Ladewirkungsgrad",
+              "location": "Standortdaten und GPS-Ortung aktivieren",
+              "odometer_km_vehicles": "Als Meilen gekennzeichnete Kilometerstände korrigieren",
+              "battery_capacity_kwh": "Ersatzwert für die Batteriekapazität des Elektrofahrzeugs",
+              "reverse_geocode": "Fahrzeugstandort in eine Adresse umwandeln",
+              "geocoder_url": "URL des Dienstes zur Adressermittlung",
+              "geocoder_key": "API-Schlüssel / Token für die Adressermittlung"
+            },
+            "data_description": {
+              "charging_efficiency": "Anteil der zugeführten Ladeenergie, der in der Batterie gespeichert wird. Gilt für neue Ladevorgänge von Elektrofahrzeugen in diesem Konto. Verwende 100 %, um Verluste zu ignorieren.",
+              "stale_minutes": "Ältere Messwerte werden mit data_stale gekennzeichnet; sie werden nicht als nicht verfügbar angezeigt.",
+              "location": "Fragt den Standort-Endpunkt ab und stellt dessen Daten bereit. Eine Kartenortung wird nur bei gültigen WGS84-Koordinaten erstellt.",
+              "odometer_km_vehicles": "Wähle nur Fahrzeuge aus, deren Kilometerstand über die API in Kilometern gemeldet, aber als Meilen gekennzeichnet wird. Home Assistant rechnet ihn dann in deine bevorzugte Anzeigeeinheit um. Lass die Auswahl bei korrekt gemeldeten Einheiten leer. Dies betrifft nur neue Messwerte; bestehende Verläufe und Statistiken werden nicht korrigiert. Hebe die Auswahl auf, wenn Pleos die zugrunde liegenden Daten korrigiert.",
+              "battery_capacity_kwh": "Gib für jedes Elektrofahrzeug, das einen Ladezustand, aber keine Kapazität meldet, die nutzbare Kapazität in kWh ein. Lass das Feld leer oder gib 0 ein, um den Ersatzwert zu deaktivieren. Eine gemeldete Kapazität hat immer Vorrang.",
+              "reverse_geocode": "Sendet gültige GPS-Koordinaten an den ausgewählten Dienst, um eine Adresse zu ermitteln. Erfordert Standortdaten und die URL eines Nominatim-kompatiblen Dienstes. Standardmäßig deaktiviert.",
+              "geocoder_url": "Basis-URL oder /reverse-Endpunkt. Verwende eine URL ohne Anmeldedaten, Abfrageparameter oder Fragmente; Weiterleitungen wird nicht gefolgt. Standardmäßig ist kein Dienst konfiguriert.",
+              "geocoder_key": "Optionaler API-Schlüssel oder Zugriffstoken des Anbieters. Bei kompatiblen Nominatim-Diensten wird er als Parameter key gesendet. Die Zugangsdaten werden nur an den konfigurierten Dienst zur Adressermittlung gesendet und in Diagnosedaten unkenntlich gemacht."
+            }
+          },
+          "trips": {
+            "name": "Fahrten",
+            "data": {
+              "trip_events": "Für jede neue Fahrt ein Ereignis auslösen"
+            },
+            "data_description": {
+              "trip_events": "Standardmäßig deaktiviert. Löst pleos_vehicle_data_trip einmal pro Fahrt mit allen von der API zurückgegebenen Messpunkten aus. Umfangreiche Fahrten können vom Recorder ausgeschlossen werden. Die Ereignisentität „Fahrt“ erfasst unabhängig von dieser Option jede Fahrt."
+            },
+            "description": "Fahrtdaten werden alle 60 Minuten abgerufen, da Pleos abgeschlossene Fahrten zeitverzögert veröffentlicht. Fahrtdaten bleiben zwischen den Abfragen erhalten."
+          },
+          "diagnostics": {
+            "name": "Diagnose",
+            "data": {
+              "diagnostics_panel": "Pleos-Diagnose in der Seitenleiste anzeigen"
+            },
+            "data_description": {
+              "diagnostics_panel": "Administratoren können die Verfügbarkeit von Datenfeldern für alle Pleos-Konten prüfen. Deaktiviere diese Option für alle Konten, um die Ansicht zu entfernen."
+            }
+          },
+          "storage": {
+            "name": "Speicher",
+            "data": {
+              "archive": "Fahrzeugrohdaten archivieren"
+            },
+            "data_description": {
+              "archive": "Standardmäßig deaktiviert. Speichert Rohdaten von Momentaufnahmen und Fahrtobjekte in komprimierten Dateien unter pleos_vehicle_data/archive im Konfigurationsordner. Unveränderte Antworten werden nicht erneut geschrieben, jede Fahrt wird einmal gespeichert und nichts wird gelöscht."
+            }
+          }
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "legacy_reading": {
+        "name": "Alter Wert ({field})"
+      },
+      "archive": {
+        "name": "Archiv",
+        "state": {
+          "ok": "OK",
+          "error": "Fehler"
+        }
+      },
+      "batteries_api": {
+        "name": "API für Batterieladung",
+        "state": {
+          "available": "Verfügbar",
+          "no_data": "Keine Daten",
+          "error": "Fehler",
+          "disabled": "Deaktiviert"
+        }
+      },
+      "batteries_charge_batterycapacity": {
+        "name": "Batteriekapazität"
+      },
+      "estimated_charging_completion": {
+        "name": "Voraussichtliches Ladeende"
+      },
+      "batteries_charge_remaintime": {
+        "name": "Verbleibende Ladezeit"
+      },
+      "batteries_charge_stateofcharge": {
+        "name": "Batterieladezustand"
+      },
+      "estimated_battery_charging_power": {
+        "name": "Geschätzte Batterieladeleistung"
+      },
+      "estimated_charger_input_power": {
+        "name": "Geschätzte zugeführte Ladeleistung"
+      },
+      "current_charging_session_energy": {
+        "name": "Energie des aktuellen Ladevorgangs"
+      },
+      "last_charging_session_energy": {
+        "name": "Energie des letzten Ladevorgangs"
+      },
+      "total_battery_energy_charged": {
+        "name": "Insgesamt in die Batterie geladene Energie"
+      },
+      "total_estimated_charging_input": {
+        "name": "Insgesamt geschätzte zugeführte Ladeenergie"
+      },
+      "batteries_charge_status": {
+        "name": "Ladestatus",
+        "state": {
+          "not_charging": "Lädt nicht",
+          "charging": "Normalladen",
+          "fast_charging": "Schnellladen",
+          "v2l_operating": "V2L aktiv",
+          "v2l_stop": "V2L beendet",
+          "v2x_operating": "V2X aktiv",
+          "reserved_charging": "Geplantes Laden",
+          "wireless_charging": "Kabelloses Laden"
+        }
+      },
+      "batteries_charge_targetstateofcharge_quick": {
+        "name": "DC-Ladelimit"
+      },
+      "batteries_charge_targetstateofcharge_standard": {
+        "name": "AC-Ladelimit"
+      },
+      "batteries_data_age": {
+        "name": "Alter der Batterieladedaten"
+      },
+      "batteries_reported_at": {
+        "name": "Batterieladung zuletzt gemeldet"
+      },
+      "connection": {
+        "name": "Verbindung",
+        "state": {
+          "connected": "Verbunden",
+          "no_vehicles": "Keine Fahrzeuge",
+          "key_required": "Neuer API-Schlüssel erforderlich",
+          "api_unavailable": "API nicht verfügbar",
+          "rate_limited": "Anfragen begrenzt"
+        }
+      },
+      "driving_api": {
+        "name": "API für Fahrstatus",
+        "state": {
+          "available": "Verfügbar",
+          "no_data": "Keine Daten",
+          "error": "Fehler",
+          "disabled": "Deaktiviert"
+        }
+      },
+      "driving_data_acceleration_longitudinal": {
+        "name": "Vorwärtsbeschleunigung (letzte Fahrt)"
+      },
+      "driving_data_age": {
+        "name": "Alter der Fahrstatusdaten"
+      },
+      "driving_data_angularvelocity_yaw": {
+        "name": "Gierrate (letzte Fahrt)"
+      },
+      "driving_data_api": {
+        "name": "API für Fahrdaten",
+        "state": {
+          "available": "Verfügbar",
+          "no_data": "Keine Daten",
+          "error": "Fehler",
+          "disabled": "Deaktiviert"
+        }
+      },
+      "driving_data_isla_optionusm": {
+        "name": "Einstellung des Geschwindigkeitsassistenten (letzte Fahrt)",
+        "state": {
+          "none": "Keine",
+          "off": "Aus",
+          "warning": "Warnung",
+          "assist": "Assistent"
+        }
+      },
+      "driving_data_isla_optionusm2": {
+        "name": "Zweite Einstellung des Geschwindigkeitsassistenten (letzte Fahrt)",
+        "state": {
+          "none": "Keine",
+          "off": "Aus",
+          "information": "Information",
+          "warning": "Warnung",
+          "assist": "Assistent"
+        }
+      },
+      "driving_data_odometer_value": {
+        "name": "Kilometerstand (letzte Fahrt)"
+      },
+      "driving_data_seatbelt_assistance": {
+        "name": "Beifahrergurt (letzte Fahrt)",
+        "state": {
+          "belted": "Angeschnallt",
+          "unbelted": "Nicht angeschnallt"
+        }
+      },
+      "driving_data_seatbelt_driver": {
+        "name": "Fahrergurt (letzte Fahrt)",
+        "state": {
+          "belted": "Angeschnallt",
+          "unbelted": "Nicht angeschnallt"
+        }
+      },
+      "driving_data_steeringwheel_angle": {
+        "name": "Lenkradwinkel (letzte Fahrt)"
+      },
+      "driving_data_steeringwheel_rotationspeed": {
+        "name": "Lenkraddrehgeschwindigkeit (letzte Fahrt)"
+      },
+      "driving_data_transmission_gear": {
+        "name": "Gang (letzte Fahrt)",
+        "state": {
+          "p": "Parken",
+          "r": "Rückwärtsgang",
+          "n": "Leerlauf",
+          "d": "Fahren"
+        }
+      },
+      "driving_data_trip_distance": {
+        "name": "Fahrtstrecke (letzte Fahrt)"
+      },
+      "driving_data_trip_duration": {
+        "name": "Fahrtdauer (Fahrdaten)"
+      },
+      "driving_data_trip_start": {
+        "name": "Fahrtbeginn (Fahrdaten)"
+      },
+      "driving_odometer": {
+        "name": "Kilometerstand"
+      },
+      "driving_reported_at": {
+        "name": "Fahrstatus zuletzt gemeldet"
+      },
+      "freezer_api": {
+        "name": "API für Gefrierfachstatus",
+        "state": {
+          "available": "Verfügbar",
+          "no_data": "Keine Daten",
+          "error": "Fehler",
+          "disabled": "Deaktiviert"
+        }
+      },
+      "freezer_data_age": {
+        "name": "Alter der Gefrierfachstatusdaten"
+      },
+      "freezer_freezer_temperature": {
+        "name": "Gefrierfachtemperatur"
+      },
+      "freezer_reported_at": {
+        "name": "Gefrierfachstatus zuletzt gemeldet"
+      },
+      "last_successful_poll": {
+        "name": "Letzte erfolgreiche Abfrage"
+      },
+      "locations_api": {
+        "name": "API für Standort",
+        "state": {
+          "available": "Verfügbar",
+          "no_data": "Keine Daten",
+          "error": "Fehler",
+          "disabled": "Deaktiviert"
+        }
+      },
+      "locations_data_age": {
+        "name": "Alter der Standortdaten"
+      },
+      "locations_location_altitude": {
+        "name": "Höhe"
+      },
+      "locations_location_heading": {
+        "name": "Fahrtrichtung"
+      },
+      "locations_location_latitude": {
+        "name": "Breitengrad"
+      },
+      "locations_location_longitude": {
+        "name": "Längengrad"
+      },
+      "locations_location_speed": {
+        "name": "Geschwindigkeit"
+      },
+      "locations_location_type": {
+        "name": "Koordinatensystem"
+      },
+      "locations_reported_at": {
+        "name": "Standort zuletzt gemeldet"
+      },
+      "powertrains_api": {
+        "name": "API für Antriebsstatus",
+        "state": {
+          "available": "Verfügbar",
+          "no_data": "Keine Daten",
+          "error": "Fehler",
+          "disabled": "Deaktiviert"
+        }
+      },
+      "powertrains_batteries_main_remainratio": {
+        "name": "Ladezustand der Antriebsbatterie"
+      },
+      "powertrains_data_age": {
+        "name": "Alter der Antriebsstatusdaten"
+      },
+      "powertrains_data_api": {
+        "name": "API für Antriebsfahrtdaten",
+        "state": {
+          "available": "Verfügbar",
+          "no_data": "Keine Daten",
+          "error": "Fehler",
+          "disabled": "Deaktiviert"
+        }
+      },
+      "powertrains_data_batteries_hv_voltage": {
+        "name": "Spannung der Antriebsbatterie (letzte Fahrt)"
+      },
+      "powertrains_data_engine_oiltemperature": {
+        "name": "Motoröltemperatur (letzte Fahrt)"
+      },
+      "powertrains_data_engine_rpm": {
+        "name": "Motordrehzahl (letzte Fahrt)"
+      },
+      "powertrains_data_trip_duration": {
+        "name": "Fahrtdauer (Antrieb)"
+      },
+      "powertrains_data_trip_start": {
+        "name": "Fahrtbeginn (Antrieb)"
+      },
+      "powertrains_distancetoempties_ev": {
+        "name": "Elektrische Reichweite"
+      },
+      "powertrains_distancetoempties_fcev": {
+        "name": "Wasserstoffreichweite"
+      },
+      "powertrains_distancetoempties_hev": {
+        "name": "Hybridreichweite"
+      },
+      "powertrains_distancetoempties_ice": {
+        "name": "Kraftstoffreichweite"
+      },
+      "powertrains_distancetoempties_phev": {
+        "name": "Plug-in-Hybrid-Reichweite"
+      },
+      "powertrains_engine_fuellevel": {
+        "name": "Kraftstoffstand"
+      },
+      "powertrains_reported_at": {
+        "name": "Antriebsstatus zuletzt gemeldet"
+      },
+      "speed_api": {
+        "name": "API für Geschwindigkeitsfahrtdaten",
+        "state": {
+          "available": "Verfügbar",
+          "no_data": "Keine Daten",
+          "error": "Fehler",
+          "disabled": "Deaktiviert"
+        }
+      },
+      "speed_location_speed": {
+        "name": "Geschwindigkeit (letzte Fahrt)"
+      },
+      "speed_location_speedunit": {
+        "name": "Geschwindigkeitseinheit (letzte Fahrt)",
+        "state": {
+          "kph": "km/h",
+          "mph": "mph"
+        }
+      },
+      "speed_trip_duration": {
+        "name": "Fahrtdauer (Geschwindigkeit)"
+      },
+      "speed_trip_start": {
+        "name": "Fahrtbeginn (Geschwindigkeit)"
+      },
+      "speed_wheel_speedfrontleft": {
+        "name": "Radgeschwindigkeit vorne links (letzte Fahrt)"
+      },
+      "speed_wheel_speedfrontright": {
+        "name": "Radgeschwindigkeit vorne rechts (letzte Fahrt)"
+      },
+      "speed_wheel_speedrearleft": {
+        "name": "Radgeschwindigkeit hinten links (letzte Fahrt)"
+      },
+      "speed_wheel_speedrearright": {
+        "name": "Radgeschwindigkeit hinten rechts (letzte Fahrt)"
+      },
+      "status_api": {
+        "name": "API für Fahrzeugstatus",
+        "state": {
+          "available": "Verfügbar",
+          "no_data": "Keine Daten",
+          "error": "Fehler",
+          "disabled": "Deaktiviert"
+        }
+      },
+      "status_climatecontrol_mode": {
+        "name": "Klimamodus",
+        "state": {
+          "manual": "Manuell",
+          "auto": "Automatisch",
+          "off": "Aus",
+          "error": "Fehler"
+        }
+      },
+      "status_climatecontrol_speed": {
+        "name": "Gebläsestufe im Innenraum",
+        "state": {
+          "auto": "Auto",
+          "off": "Aus",
+          "level_1": "Stufe 1",
+          "level_2": "Stufe 2",
+          "level_3": "Stufe 3",
+          "level_4": "Stufe 4",
+          "level_5": "Stufe 5",
+          "level_6": "Stufe 6",
+          "level_7": "Stufe 7",
+          "level_8": "Stufe 8"
+        }
+      },
+      "status_climatecontrol_temperature": {
+        "name": "Innenraum-Solltemperatur"
+      },
+      "status_data_age": {
+        "name": "Alter der Fahrzeugstatusdaten"
+      },
+      "status_data_api": {
+        "name": "API für Fahrzeugstatus-Fahrtdaten",
+        "state": {
+          "available": "Verfügbar",
+          "no_data": "Keine Daten",
+          "error": "Fehler",
+          "disabled": "Deaktiviert"
+        }
+      },
+      "status_data_lamp_setting": {
+        "name": "Einstellung der Außenbeleuchtung (letzte Fahrt)",
+        "state": {
+          "off": "Aus",
+          "tail_lights": "Rückleuchten",
+          "headlamps": "Scheinwerfer",
+          "auto": "Auto"
+        }
+      },
+      "status_data_outsidetemperature_value": {
+        "name": "Außentemperatur (letzte Fahrt)"
+      },
+      "status_data_tire_pressurefrontleft": {
+        "name": "Reifendruck vorne links (letzte Fahrt)"
+      },
+      "status_data_tire_pressurefrontright": {
+        "name": "Reifendruck vorne rechts (letzte Fahrt)"
+      },
+      "status_data_tire_pressurerearleft": {
+        "name": "Reifendruck hinten links (letzte Fahrt)"
+      },
+      "status_data_tire_pressurerearright": {
+        "name": "Reifendruck hinten rechts (letzte Fahrt)"
+      },
+      "status_data_tire_pressureunit": {
+        "name": "Reifendruckeinheit (letzte Fahrt)",
+        "state": {
+          "psi": "psi",
+          "kpa": "kPa",
+          "bar": "bar"
+        }
+      },
+      "status_data_trip_duration": {
+        "name": "Fahrtdauer (Fahrzeugstatus)"
+      },
+      "status_data_trip_start": {
+        "name": "Fahrtbeginn (Fahrzeugstatus)"
+      },
+      "status_doors_row1_left": {
+        "name": "Tür vorne links",
+        "state": {
+          "open": "Offen",
+          "closed": "Geschlossen",
+          "locked": "Verriegelt"
+        }
+      },
+      "status_doors_row1_right": {
+        "name": "Tür vorne rechts",
+        "state": {
+          "open": "Offen",
+          "closed": "Geschlossen",
+          "locked": "Verriegelt"
+        }
+      },
+      "status_doors_row2_left": {
+        "name": "Tür hinten links",
+        "state": {
+          "open": "Offen",
+          "closed": "Geschlossen",
+          "locked": "Verriegelt"
+        }
+      },
+      "status_doors_row2_right": {
+        "name": "Tür hinten rechts",
+        "state": {
+          "open": "Offen",
+          "closed": "Geschlossen",
+          "locked": "Verriegelt"
+        }
+      },
+      "status_outsidetemperature": {
+        "name": "Außentemperatur"
+      },
+      "status_reported_at": {
+        "name": "Fahrzeugstatus zuletzt gemeldet"
+      },
+      "status_seats_row1_left_heat": {
+        "name": "Sitzheizung vorne links",
+        "state": {
+          "off": "Aus",
+          "low": "Niedrig",
+          "middle": "Mittel",
+          "high": "Hoch"
+        }
+      },
+      "status_seats_row1_left_ventilation": {
+        "name": "Sitzbelüftung vorne links",
+        "state": {
+          "off": "Aus",
+          "low": "Niedrig",
+          "middle": "Mittel",
+          "high": "Hoch"
+        }
+      },
+      "status_seats_row1_right_heat": {
+        "name": "Sitzheizung vorne rechts",
+        "state": {
+          "off": "Aus",
+          "low": "Niedrig",
+          "middle": "Mittel",
+          "high": "Hoch"
+        }
+      },
+      "status_seats_row1_right_ventilation": {
+        "name": "Sitzbelüftung vorne rechts",
+        "state": {
+          "off": "Aus",
+          "low": "Niedrig",
+          "middle": "Mittel",
+          "high": "Hoch"
+        }
+      },
+      "status_seats_row2_left_heat": {
+        "name": "Sitzheizung hinten links",
+        "state": {
+          "off": "Aus",
+          "low": "Niedrig",
+          "middle": "Mittel",
+          "high": "Hoch"
+        }
+      },
+      "status_seats_row2_left_ventilation": {
+        "name": "Sitzbelüftung hinten links",
+        "state": {
+          "off": "Aus",
+          "low": "Niedrig",
+          "middle": "Mittel",
+          "high": "Hoch"
+        }
+      },
+      "status_seats_row2_right_heat": {
+        "name": "Sitzheizung hinten rechts",
+        "state": {
+          "off": "Aus",
+          "low": "Niedrig",
+          "middle": "Mittel",
+          "high": "Hoch"
+        }
+      },
+      "status_seats_row2_right_ventilation": {
+        "name": "Sitzbelüftung hinten rechts",
+        "state": {
+          "off": "Aus",
+          "low": "Niedrig",
+          "middle": "Mittel",
+          "high": "Hoch"
+        }
+      },
+      "status_tire_row1_left": {
+        "name": "Reifendruck vorne links"
+      },
+      "status_tire_row1_right": {
+        "name": "Reifendruck vorne rechts"
+      },
+      "status_tire_row2_left": {
+        "name": "Reifendruck hinten links"
+      },
+      "status_tire_row2_right": {
+        "name": "Reifendruck hinten rechts"
+      },
+      "status_warnings": {
+        "name": "Warnungen"
+      },
+      "vehicle_capabilities": {
+        "name": "Fahrzeugfunktionen"
+      },
+      "vehicle_information": {
+        "name": "Fahrzeuginformationen"
+      },
+      "remaining_battery_energy": {
+        "name": "Verbleibende Batterieenergie"
+      },
+      "energy_to_ac_charge_limit": {
+        "name": "Energie bis zum AC-Ladelimit"
+      },
+      "energy_to_dc_charge_limit": {
+        "name": "Energie bis zum DC-Ladelimit"
+      },
+      "estimated_ev_consumption": {
+        "name": "Geschätzter Energieverbrauch"
+      },
+      "location_address": {
+        "name": "Adresse"
+      },
+      "powertrains_distancetoempties_ev_numbered": {
+        "name": "Elektrische Reichweite {index}"
+      },
+      "powertrains_distancetoempties_fcev_numbered": {
+        "name": "Wasserstoffreichweite {index}"
+      },
+      "powertrains_distancetoempties_hev_numbered": {
+        "name": "Hybridreichweite {index}"
+      },
+      "powertrains_distancetoempties_ice_numbered": {
+        "name": "Kraftstoffreichweite {index}"
+      },
+      "powertrains_distancetoempties_phev_numbered": {
+        "name": "Plug-in-Hybrid-Reichweite {index}"
+      }
+    },
+    "binary_sensor": {
+      "door_lock": {
+        "name": "Türverriegelung"
+      },
+      "legacy_reading": {
+        "name": "Alte Messung ({field})"
+      },
+      "batteries_charge_charging": {
+        "name": "Laden"
+      },
+      "batteries_charge_plugin": {
+        "name": "Angeschlossen"
+      },
+      "driving_ignition_ignitiondetails_acc_status": {
+        "name": "Zubehörstromversorgung"
+      },
+      "driving_ignition_ignitiondetails_ign1_status": {
+        "name": "Zündungsstromversorgung"
+      },
+      "driving_ignition_ignitiondetails_ign3_status": {
+        "name": "Hochvoltsystem-Stromversorgung"
+      },
+      "driving_ignition_status": {
+        "name": "Zündung"
+      },
+      "driving_sleepmode": {
+        "name": "Ruhemodus"
+      },
+      "driving_transmission_parkingposition": {
+        "name": "In Parkstellung"
+      },
+      "freezer_freezer_status": {
+        "name": "Gefrierfach"
+      },
+      "status_climatecontrol_status": {
+        "name": "Klimaanlage"
+      },
+      "status_hood": {
+        "name": "Motorhaube"
+      },
+      "status_steeringwheelheat": {
+        "name": "Lenkradheizung"
+      },
+      "status_sunroof": {
+        "name": "Schiebedach"
+      },
+      "status_trunk": {
+        "name": "Kofferraum"
+      },
+      "status_warning_brakeoil": {
+        "name": "Bremsflüssigkeitswarnung"
+      },
+      "status_warning_engineoil": {
+        "name": "Motorölwarnung"
+      },
+      "status_warning_frontheadlamp": {
+        "name": "Scheinwerferwarnung"
+      },
+      "status_warning_frontleftturnsignal": {
+        "name": "Blinkerwarnung vorne links"
+      },
+      "status_warning_frontrightturnsignal": {
+        "name": "Blinkerwarnung vorne rechts"
+      },
+      "status_warning_lowfuel": {
+        "name": "Kraftstoffmangelwarnung"
+      },
+      "status_warning_rearleftstoplamp": {
+        "name": "Bremsleuchtenwarnung hinten links"
+      },
+      "status_warning_rearleftturnsignal": {
+        "name": "Blinkerwarnung hinten links"
+      },
+      "status_warning_rearrightstoplamp": {
+        "name": "Bremsleuchtenwarnung hinten rechts"
+      },
+      "status_warning_rearrightturnsignal": {
+        "name": "Blinkerwarnung hinten rechts"
+      },
+      "status_warning_smartkeybattery": {
+        "name": "Schlüsselbatteriewarnung"
+      },
+      "status_warning_tirepressurefrontleft": {
+        "name": "Reifendruckwarnung vorne links"
+      },
+      "status_warning_tirepressurefrontright": {
+        "name": "Reifendruckwarnung vorne rechts"
+      },
+      "status_warning_tirepressurelow": {
+        "name": "Reifendruckwarnung"
+      },
+      "status_warning_tirepressurerearleft": {
+        "name": "Reifendruckwarnung hinten links"
+      },
+      "status_warning_tirepressurerearright": {
+        "name": "Reifendruckwarnung hinten rechts"
+      },
+      "status_warning_washfluid": {
+        "name": "Waschwasserwarnung"
+      },
+      "status_windshield_defrost": {
+        "name": "Windschutzscheibenenteisung"
+      },
+      "driving_data_ignition_status": {
+        "name": "Zündung (letzte Fahrt)"
+      },
+      "status_data_doors_openassistance": {
+        "name": "Beifahrertür (letzte Fahrt)"
+      },
+      "status_data_doors_opendriver": {
+        "name": "Fahrertür (letzte Fahrt)"
+      },
+      "status_data_doors_openrearleft": {
+        "name": "Tür hinten links (letzte Fahrt)"
+      },
+      "status_data_doors_openrearright": {
+        "name": "Tür hinten rechts (letzte Fahrt)"
+      },
+      "status_data_warnings_lowfuellevel": {
+        "name": "Kraftstoffmangelwarnung (letzte Fahrt)"
+      }
+    },
+    "device_tracker": {
+      "location": {
+        "name": "Standort"
+      }
+    },
+    "event": {
+      "trip": {
+        "name": "Fahrt",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "powertrains_data": "Fahrt (Antrieb)",
+              "speed": "Fahrt (Geschwindigkeit)",
+              "driving_data": "Fahrt",
+              "status_data": "Fahrt (Fahrzeugstatus)"
+            }
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Aktualisieren",
+      "description": "Ruft die neuesten, bereits in Pleos verfügbaren Daten für dieses Konto ab. Dadurch kann das Fahrzeug nicht zum Hochladen neuer Daten veranlasst werden.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Konto",
+          "description": "Das zu aktualisierende Pleos-Konto."
+        }
+      }
+    }
+  },
+  "issues": {
+    "archive_write_failed": {
+      "title": "Fahrzeugarchiv kann nicht geschrieben werden",
+      "description": "Home Assistant konnte das Archiv der Fahrzeugrohdaten nicht nach `{directory}` schreiben. Prüfe, ob freier Speicherplatz vorhanden ist und Home Assistant Schreibberechtigung für diesen Ordner hat. Bestehende Archivdateien bleiben erhalten; nicht geschriebene Daten werden erneut gespeichert, wenn Pleos sie wieder zurückgibt.\n\nWarte nach der Behebung des Speicherproblems auf die nächste Abfrage oder verwende die Aktion Pleos Vehicle Data: Aktualisieren. Dieses Problem wird nach einem erfolgreichen Schreibvorgang automatisch entfernt. Wenn du das Archiv nicht mehr benötigst, deaktiviere „Fahrzeugrohdaten archivieren“ in den Optionen des Kontos unter Konfigurieren → Speicher."
+    }
+  },
+  "exceptions": {
+    "personal_key_rejected": {
+      "message": "Pleos hat den persönlichen API-Schlüssel abgelehnt. Erstelle einen neuen Schlüssel und ersetze bei der erneuten Authentifizierung sowohl die Client ID als auch das Client Secret."
+    },
+    "account_refresh_failed": {
+      "message": "Das Pleos-Konto konnte nicht aktualisiert werden. Überprüfe deine Verbindung und versuche es später erneut."
+    },
+    "entry_not_found": {
+      "message": "Konfigurationseintrag {entry_id} wurde nicht gefunden."
+    },
+    "entry_not_loaded": {
+      "message": "{title} ist nicht geladen."
+    },
+    "refresh_failed": {
+      "message": "Die Pleos-Aktualisierung ist fehlgeschlagen. Überprüfe die Kontoverbindung und die Endpunktdiagnose und versuche es erneut."
+    },
+    "refresh_cancelled": {
+      "message": "Das Pleos-Konto wurde entladen, bevor die Aktualisierung abgeschlossen war. Versuche es erneut, nachdem es geladen wurde."
+    }
+  }
+}
